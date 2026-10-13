@@ -63,6 +63,8 @@ for smooth 60fps interaction.
   Position, and camera view; preset loads deliberately open paused.
 - Rename, duplicate, delete, export, and import individual presets, or export
   all presets as one versioned JSON backup.
+- Import and Duplicate preserve the current scene and preset selection; select
+  a saved preset explicitly to load it.
 - Automatically restore the last valid working session after a refresh without
   silently overwriting a named preset.
 
@@ -161,4 +163,7 @@ first time a browser loads the page.
 - Leakage metrics are computed on a random subsample (default cap 400
   points) when the point set is larger, for responsiveness; the response
   reports whether subsampling occurred.
+- Points at or very near stereographic poles or perspective camera planes,
+  and their incident wireframe edges, are omitted from the rendered frame.
+  They reappear when a transform moves them into a stable projection region.
 

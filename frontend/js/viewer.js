@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { applyRotations, translate, windowFilter, applyProjection } from "./mathnd.js";
+import { SceneCore } from "./scene-core.js";
 
 const PALETTE = [
   [0.36, 0.64, 0.98],
@@ -62,8 +62,9 @@ function buildAxisIndicators() {
   return group;
 }
 
-export class Viewer {
+export class Viewer extends SceneCore {
   constructor(canvas) {
+    super();
     this.canvas = canvas;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b0e14);
@@ -72,7 +73,6 @@ export class Viewer {
     this.camera.position.set(2.6, 2.0, 3.4);
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -91,69 +91,71 @@ export class Viewer {
     this.lineObject = new THREE.LineSegments(this.lineGeometry, this.lineMaterial);
     this.scene.add(this.lineObject);
 
-    this.basePoints = [];
-    this.edges = [];
-    this.labels = null;
     this.baseColors = null; // Float32Array indexed by original point index, decoupled from the (possibly filtered/compacted) geometry
-    this.rotations = []; // each entry: { id, plane: [i, j], speed, angle }
-    this.offset = []; // N-D translation offset, added after rotation, before projection
-    this.windowRadius = Infinity; // focus-window clip radius from the origin, after rotation+offset, before projection; Infinity = disabled
-    this.animating = true;
-    this.projectionRecipe = null;
-    this._lastFrameTime = null;
-    this._lastTransformStateEmit = null;
-    this._transformStateListener = null;
-    this._lastWindowStateEmit = null;
-    this._windowStateListener = null;
-    this._lastTransformed = [];
-    this._lastProjected = [];
+    this._suspended = false;
+    this._raf = null;
+    this._unwatchPixelRatio = null;
 
-    this._resize();
-    window.addEventListener("resize", () => this._resize());
     this._loop = this._loop.bind(this);
-    requestAnimationFrame(this._loop);
+    this._resize();
+    new ResizeObserver(() => this._onContainerResize()).observe(canvas.parentElement);
+    this._watchPixelRatio();
+    this._raf = requestAnimationFrame(this._loop);
+  }
+
+  get suspended() {
+    return this._suspended;
   }
 
   _resize() {
     const parent = this.canvas.parentElement;
     const w = parent.clientWidth || 1;
     const h = parent.clientHeight || 1;
+    const pixelRatio = Math.min(window.devicePixelRatio, 2);
+    if (pixelRatio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
 
+  _onContainerResize() {
+    this._resize();
+    // ResizeObserver fires after the frame's rAF callbacks, so a cleared canvas would stay blank until the next frame.
+    if (!this._suspended) this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Re-measures when devicePixelRatio changes without a size change (e.g. dragging the window to another monitor). */
+  _watchPixelRatio() {
+    this._unwatchPixelRatio?.();
+    const query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    const onChange = () => {
+      this._onContainerResize();
+      this._watchPixelRatio();
+    };
+    query.addEventListener("change", onChange, { once: true });
+    this._unwatchPixelRatio = () => query.removeEventListener("change", onChange);
+  }
+
+  /** Stops the render loop and clock; setters still work, so this instance can keep mirroring state while another window renders. */
+  suspend() {
+    this._suspended = true;
+    if (this._raf != null) {
+      cancelAnimationFrame(this._raf);
+      this._raf = null;
+    }
+  }
+
+  resume() {
+    if (!this._suspended) return;
+    this._suspended = false;
+    this.resetClock();
+    this._resize();
+    this._raf = requestAnimationFrame(this._loop);
+  }
+
   setStructure(points, edges, labels) {
-    this.basePoints = points;
-    this.edges = edges || [];
-    this.labels = labels || null;
-    this.resetRotations();
+    super.setStructure(points, edges, labels);
     this._colorFromLabels();
-  }
-
-  setProjectionRecipe(recipe) {
-    this.projectionRecipe = recipe;
-  }
-
-  /** Merges in new plane/speed config while preserving each row's live angle (matched by id). */
-  setRotations(rotations) {
-    const prevAngles = new Map(this.rotations.map((r) => [r.id, r.angle]));
-    this.rotations = rotations.map((r) => ({ ...r, angle: prevAngles.get(r.id) ?? 0 }));
-  }
-
-  /** One-shot override of a single row's live angle (radians) -- bypasses setRotations()'s angle-preserving merge. */
-  setRotationAngle(id, radians) {
-    const r = this.rotations.find((row) => row.id === id);
-    if (r) r.angle = radians;
-  }
-
-  setOffset(offset) {
-    this.offset = offset;
-  }
-
-  /** Sets the focus-window clip radius (Euclidean N-D distance from the origin). Infinity/null/<=0 disables it. */
-  setWindowRadius(radius) {
-    this.windowRadius = radius == null || !Number.isFinite(radius) || radius <= 0 ? Infinity : radius;
   }
 
   getView() {
@@ -175,30 +177,6 @@ export class Viewer {
     this.controls.addEventListener("change", listener);
   }
 
-  setAnimating(flag) {
-    this.animating = flag;
-  }
-
-  /** Current transform phases keyed by stable row id, used to synchronize manual controls when pausing. */
-  getRotationAngles() {
-    return new Map(this.rotations.map((r) => [r.id, r.angle]));
-  }
-
-  /** Subscribe to lightweight live transform-phase snapshots (emitted at most 10 times/second). */
-  setTransformStateListener(listener) {
-    this._transformStateListener = listener;
-  }
-
-  /** Subscribe to live { visible, total } focus-window counts (emitted at most 10 times/second). */
-  setWindowStateListener(listener) {
-    this._windowStateListener = listener;
-  }
-
-  /** Snaps every rotation plane back to angle 0 (the just-generated/just-reset pose). */
-  resetRotations() {
-    for (const r of this.rotations) r.angle = 0;
-  }
-
   _colorFromLabels() {
     const n = this.basePoints.length;
     const colors = new Float32Array(n * 3);
@@ -212,46 +190,10 @@ export class Viewer {
     this.baseColors = colors;
   }
 
-  /** Snapshot of the current (rotated + translated) N-D points and their live 3D projection,
-   *  used to send to the /api/metrics endpoint. */
-  getSnapshotForMetrics() {
-    return { pointsNd: this._lastTransformed, points3d: this._lastProjected };
-  }
-
   _loop(now) {
-    requestAnimationFrame(this._loop);
-    // Clamp dt so a backgrounded/throttled tab can't produce one huge angle jump on return.
-    const dt = this._lastFrameTime != null ? Math.min((now - this._lastFrameTime) / 1000, 0.25) : 0;
-    this._lastFrameTime = now;
-
-    if (this.animating) {
-      for (const r of this.rotations) r.angle += r.speed * dt;
-      if (
-        this._transformStateListener &&
-        (this._lastTransformStateEmit == null || now - this._lastTransformStateEmit >= 100)
-      ) {
-        this._lastTransformStateEmit = now;
-        this._transformStateListener(this.getRotationAngles());
-      }
-    }
-
-    if (this.basePoints.length && this.projectionRecipe) {
-      const rotated = this.rotations.length ? applyRotations(this.basePoints, this.rotations) : this.basePoints;
-      const moved = this.offset.some((v) => v !== 0) ? translate(rotated, this.offset) : rotated;
-      const { points: windowed, edges: windowedEdges, indices } = windowFilter(moved, this.edges, this.windowRadius);
-      if (
-        this._windowStateListener &&
-        (this._lastWindowStateEmit == null || now - this._lastWindowStateEmit >= 100)
-      ) {
-        this._lastWindowStateEmit = now;
-        this._windowStateListener({ visible: windowed.length, total: this.basePoints.length });
-      }
-      const projected = applyProjection(windowed, this.projectionRecipe);
-      this._updateGeometry(projected, windowedEdges, indices);
-      this._lastTransformed = windowed;
-      this._lastProjected = projected;
-    }
-
+    this._raf = requestAnimationFrame(this._loop);
+    const frame = this.tick(now);
+    if (frame) this._updateGeometry(frame.projected, frame.edges, frame.indices);
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
   }

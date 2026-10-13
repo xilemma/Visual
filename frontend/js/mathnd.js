@@ -1,6 +1,19 @@
-// N-D math mirror of ndstudio/projections/methods.py — keep formulas identical
-// so that client-side per-frame rotation + projection (needed for smooth
-// animation) matches the Python reference used in tests.
+// N-D math mirror of ndstudio/projections/methods.py. Finite projections use
+// the same formulas; the browser additionally marks unstable divides invalid
+// so scene-core can omit them before writing WebGL buffers.
+
+// A relative tolerance makes the pole policy independent of structure scale.
+// Each perspective collapse checks its current (already transformed) coordinate.
+const PROJECTION_DENOMINATOR_EPSILON = 1e-8;
+
+function unstableProjectionDivide(scale, coordinate, denominator) {
+  return !Number.isFinite(denominator) ||
+    Math.abs(denominator) <= PROJECTION_DENOMINATOR_EPSILON * Math.max(Math.abs(scale), Math.abs(coordinate));
+}
+
+// Keep one output row per input here; computeFrame compacts N-D points, original
+// indices, and edges together after it knows which projections can be rendered.
+const invalidProjection = () => [NaN, NaN, NaN];
 
 export function rotatePlane(points, i, j, theta) {
   const c = Math.cos(theta);
@@ -97,10 +110,12 @@ export function applyPerspective(points, cameraDistance) {
     const n = current.length;
     for (let axis = n - 1; axis >= 3; axis--) {
       const w = current[axis];
-      const factor = cameraDistance / (cameraDistance - w);
+      const denominator = cameraDistance - w;
+      if (unstableProjectionDivide(cameraDistance, w, denominator)) return invalidProjection();
+      const factor = cameraDistance / denominator;
       for (let a = 0; a < axis; a++) current[a] *= factor;
     }
-    return [current[0] || 0, current[1] || 0, current[2] || 0];
+    return [current[0] ?? 0, current[1] ?? 0, current[2] ?? 0];
   });
 }
 
@@ -111,6 +126,7 @@ export function applyStereographic(points, poleAxis, radius) {
     const pole = poleAxis < 0 ? n - 1 : poleAxis;
     const w = p[pole];
     const denom = radius - w;
+    if (unstableProjectionDivide(radius, w, denom)) return invalidProjection();
     const out = [];
     for (let i = 0; i < n; i++) {
       if (i === pole) continue;

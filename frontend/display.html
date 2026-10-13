@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>N-D Projection Studio - Display</title>
+<link rel="stylesheet" href="/css/style.css" />
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body class="display-page">
+<main id="viewer-container">
+  <canvas id="viewer-canvas"></canvas>
+  <div id="axis-legend">
+    <div class="axis-legend-row"><span class="axis-swatch axis-swatch-x"></span>X <span id="axis-legend-x">&ndash;</span></div>
+    <div class="axis-legend-row"><span class="axis-swatch axis-swatch-y"></span>Y <span id="axis-legend-y">&ndash;</span></div>
+    <div class="axis-legend-row"><span class="axis-swatch axis-swatch-z"></span>Z <span id="axis-legend-z">&ndash;</span></div>
+  </div>
+  <div id="viewer-hint">drag to orbit &middot; scroll to zoom &middot; right-drag to pan &middot; Space pause &middot; F fullscreen &middot; H hide overlays</div>
+  <div id="display-hud" aria-label="Display controls">
+    <button id="display-fullscreen-btn" data-tooltip="Toggle fullscreen for this window (F). Drag the window to another monitor first to fill that monitor.">&#x26F6; Fullscreen</button>
+    <button id="display-hide-btn" aria-pressed="false" data-tooltip="Hide the axis legend, hints and these buttons for a clean capture (H). Press H again to bring them back.">Hide overlays</button>
+    <button id="display-reattach-btn" data-tooltip="Return the visualization to the controller window and close this one.">&#x21A9; Return to controller</button>
+  </div>
+  <div id="display-status" role="status" aria-live="polite" hidden></div>
+  <div id="display-idle" hidden>
+    <h2 id="display-idle-title"></h2>
+    <p id="display-idle-text"></p>
+    <button id="display-claim-btn" class="primary" hidden>Connect here</button>
+  </div>
+</main>
+<script type="module" src="/js/display.js"></script>
+</body>
+</html>

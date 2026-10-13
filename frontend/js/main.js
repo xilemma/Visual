@@ -1,7 +1,10 @@
 import { api } from "./api.js";
 import { Viewer } from "./viewer.js";
+import { DisplayHost } from "./display-host.js";
+import { CHANNEL_NAME, loadDisplayPrefs, popupFeatures } from "./display-protocol.js";
 import { buildForm, readForm, writeForm, RotationPanel, PositionPanel } from "./controls.js";
 import { initTooltips } from "./tooltip.js";
+import { initLayout } from "./layout.js";
 import {
   PresetStore,
   exportPresetBundle,
@@ -12,6 +15,7 @@ import {
 } from "./presets.js";
 
 initTooltips();
+initLayout();
 
 const els = {
   structureSelect: document.getElementById("structure-type-select"),
@@ -43,6 +47,14 @@ const els = {
 
   dimensionBadge: document.getElementById("current-dimension"),
   canvas: document.getElementById("viewer-canvas"),
+  viewerContainer: document.getElementById("viewer-container"),
+  viewerDetached: document.getElementById("viewer-detached"),
+  viewerDetachedText: document.getElementById("viewer-detached-text"),
+  reattachBtn: document.getElementById("reattach-btn"),
+  focusDisplayBtn: document.getElementById("focus-display-btn"),
+  detachBtn: document.getElementById("detach-btn"),
+  viewStatus: document.getElementById("view-status"),
+  manualDisplayLink: document.getElementById("display-manual-link"),
   axisLegendX: document.getElementById("axis-legend-x"),
   axisLegendY: document.getElementById("axis-legend-y"),
   axisLegendZ: document.getElementById("axis-legend-z"),
@@ -67,7 +79,22 @@ const els = {
   presetConflictMessage: document.getElementById("preset-conflict-message"),
 };
 
-const viewer = new Viewer(els.canvas);
+const localViewer = new Viewer(els.canvas);
+const displayChannel =
+  typeof BroadcastChannel === "function" ? new BroadcastChannel(CHANNEL_NAME) : { postMessage() {}, close() {}, onmessage: null };
+// Same method surface as Viewer; mirrors every call to a detached display window when one is attached.
+const viewer = new DisplayHost(localViewer, {
+  channel: displayChannel,
+  displayUrl: new URL("display.html", window.location.href).href,
+  getWindowFeatures: () => popupFeatures(loadDisplayPrefs().bounds, window.screen),
+  onModeChange: renderDisplayMode,
+  onStatus: setViewStatus,
+  onRemoteCommand: (name) => {
+    if (name === "togglePause") togglePause();
+    else if (name === "reattach") viewer.reattach();
+  },
+  onDisplayVisibility: renderDisplayMode,
+});
 const rotationPanel = new RotationPanel(
   els.rotationControls,
   (rotations) => {
@@ -104,13 +131,77 @@ let presets = [];
 let activePresetId = null;
 let sessionSaveTimer = null;
 let suppressSessionSave = true;
+let pauseChain = Promise.resolve();
+let pauseRequestId = 0;
+let viewStatusTimer = null;
+// Generate, Apply and preset loads share a sequence: only the latest requested scene may commit.
+let sceneRequestId = 0;
 
-function setPaused(paused) {
+/** Serialize button changes and ignore stale replies. Preset commits pause synchronously before sending their saved pose. */
+function setPaused(paused, { immediate = false } = {}) {
+  const requestId = ++pauseRequestId;
   rotationsPaused = paused;
-  viewer.setAnimating(!rotationsPaused);
-  rotationPanel.setPaused(rotationsPaused, rotationsPaused ? viewer.getRotationAngles() : null);
-  els.pauseBtn.textContent = rotationsPaused ? "\u25B6 Resume" : "\u23F8 Pause";
-  els.pauseBtn.setAttribute("aria-pressed", String(rotationsPaused));
+  const apply = () => requestId === pauseRequestId ? viewer.setAnimating(!paused) : null;
+  const applied = immediate ? Promise.resolve(apply()) : pauseChain.then(apply);
+  const run = applied.then((frozen) => {
+    if (requestId !== pauseRequestId) return;
+    rotationPanel.setPaused(paused, paused ? frozen : null);
+    els.pauseBtn.textContent = paused ? "\u25B6 Resume" : "\u23F8 Pause";
+    els.pauseBtn.setAttribute("aria-pressed", String(paused));
+  });
+  pauseChain = run.catch(() => {});
+  return run;
+}
+
+function togglePause() {
+  setPaused(!rotationsPaused);
+  scheduleSessionSave();
+}
+
+function setViewStatus(message, kind = "info") {
+  els.viewStatus.textContent = message;
+  els.viewStatus.dataset.tooltip = message;
+  els.viewStatus.classList.toggle("view-status-warn", kind === "warn");
+  clearTimeout(viewStatusTimer);
+  if (kind !== "warn") viewStatusTimer = setTimeout(() => setViewStatus(""), 6000);
+}
+
+const DETACH_LABELS = {
+  embedded: "Detach display",
+  connecting: "Opening\u2026 (cancel)",
+  detached: "Reattach display",
+  recovering: "Reattach display",
+};
+
+/** Shows the "display is in another window" placeholder and keeps the Detach/Reattach button truthful. */
+function renderDisplayMode() {
+  const mode = viewer.mode;
+  const away = mode === "detached" || mode === "recovering";
+  els.viewerContainer.classList.toggle("is-detached", away);
+  els.viewerDetached.hidden = !away;
+  if (away) els.manualDisplayLink.hidden = true;
+  els.detachBtn.textContent = DETACH_LABELS[mode];
+  els.detachBtn.setAttribute("aria-pressed", String(mode !== "embedded"));
+  els.focusDisplayBtn.hidden = !viewer.hasWindowHandle;
+  if (mode === "recovering") {
+    els.viewerDetachedText.textContent = "The display window closed or is reloading. Waiting a moment before bringing the view back here\u2026";
+  } else if (!viewer.displayVisible) {
+    els.viewerDetachedText.textContent =
+      "The display window is hidden or covered, so the browser has paused its rendering and the animation. Bring it to the front to continue.";
+  } else {
+    els.viewerDetachedText.textContent = "The visualization is running in its own window. All controls stay here.";
+  }
+}
+
+/** Must stay synchronous inside the click handler, or the browser treats the popup as unsolicited and blocks it. */
+function handleDetachClick() {
+  if (viewer.mode !== "embedded") {
+    viewer.reattach();
+    return;
+  }
+  els.manualDisplayLink.hidden = true;
+  const result = viewer.detach();
+  if (!result.ok) els.manualDisplayLink.hidden = false;
 }
 
 /** Pushes enabled/radius to the Viewer and syncs the slider/number disabled state + readout. */
@@ -138,6 +229,15 @@ function defaultMatrixJson(dimension) {
     return row;
   });
   return JSON.stringify(rows);
+}
+
+/** Generate rebuilds the projection controls with defaults; prepare the same recipe without changing the live form. */
+function defaultProjectionParams(method, dimension) {
+  const params = Object.fromEntries(
+    Object.entries(projectionsSchema[method].params).map(([name, spec]) => [name, spec.default])
+  );
+  if (method === "custom" && !params.matrix_json) params.matrix_json = defaultMatrixJson(dimension);
+  return params;
 }
 
 const STRUCTURE_FIELD_HELP = {
@@ -270,6 +370,7 @@ function updateAxisLegend(method, params, dimension) {
   els.axisLegendX.textContent = x;
   els.axisLegendY.textContent = y;
   els.axisLegendZ.textContent = z;
+  viewer.setLegend([x, y, z]);
 }
 
 function renderMeta(meta) {
@@ -428,6 +529,7 @@ async function savePresetAs(initialName = "Untitled preset") {
   const requestedName = await askPresetName("Save preset as", initialName, "Save");
   if (!requestedName) return;
   try {
+    await viewer.syncState();
     const configuration = checkedConfiguration();
     const conflict = presets.find((preset) => preset.name.toLocaleLowerCase() === requestedName.toLocaleLowerCase());
     if (conflict) {
@@ -455,6 +557,7 @@ async function saveCurrentPreset() {
     return;
   }
   try {
+    await viewer.syncState();
     preset.configuration = checkedConfiguration();
     preset.modified = new Date().toISOString();
     writePresets();
@@ -490,7 +593,6 @@ async function duplicateSelectedPreset() {
   }
   const copy = presetStore.create(name, preset.configuration);
   presets.push(copy);
-  activePresetId = copy.id;
   writePresets();
   setPresetStatus(`Created “${name}”`);
 }
@@ -556,18 +658,18 @@ async function importPresetFile(file) {
         return;
       }
       if (conflict && resolution === "replace") {
-          conflict.configuration = configuration;
-          conflict.modified = new Date().toISOString();
-          activePresetId = conflict.id;
+        conflict.configuration = configuration;
+        conflict.modified = new Date().toISOString();
       } else {
         const name = uniquePresetName(rawName, presets);
         const preset = presetStore.create(name, configuration);
         presets.push(preset);
-        activePresetId = preset.id;
       }
       importedCount += 1;
     }
+    // Import adds saved configurations to the library; it does not load a scene or change Save's target.
     writePresets();
+    scheduleSessionSave();
     setPresetStatus(`Imported ${importedCount} preset${importedCount === 1 ? "" : "s"}`);
   } catch (err) {
     presets = presetsBeforeImport;
@@ -579,30 +681,34 @@ async function importPresetFile(file) {
   }
 }
 
-async function applyConfiguration(rawConfiguration) {
+async function applyConfiguration(rawConfiguration, requestId = ++sceneRequestId) {
   const configuration = validateConfiguration(rawConfiguration, structuresSchema, projectionsSchema);
   const structureValues = configuration.structure.params;
   const { dimension, ...structureParams } = structureValues;
 
   // Preflight both server operations before replacing any visible state.
   const generated = await api.generate(configuration.structure.type, dimension, structureParams);
+  if (requestId !== sceneRequestId) return false;
   const recipe = await api.project(
     configuration.projection.method,
     generated.dimension,
     generated.points,
     configuration.projection.params
   );
+  if (requestId !== sceneRequestId) return false;
 
+  const previousSuppression = suppressSessionSave;
   suppressSessionSave = true;
   try {
-    setPaused(true);
+    // Stop the detached clock before restoring phases, without yielding during the scene commit.
+    setPaused(true, { immediate: true });
     els.structureSelect.value = configuration.structure.type;
     rebuildStructureForm();
     writeForm(structureInputs, structureValues);
 
     currentDimension = generated.dimension;
     els.dimensionBadge.textContent = String(currentDimension);
-    viewer.setStructure(generated.points, generated.edges, generated.labels);
+    viewer.setScene(generated.points, generated.edges, generated.labels, recipe);
     renderMeta({ points: generated.points.length, ...generated.meta });
     rotationPanel.setDimension(currentDimension);
     positionPanel.setDimension(currentDimension);
@@ -610,7 +716,6 @@ async function applyConfiguration(rawConfiguration) {
     els.projectionSelect.value = configuration.projection.method;
     rebuildProjectionForm();
     writeProjectionParams(configuration.projection.params);
-    viewer.setProjectionRecipe(recipe);
     updateAxisLegend(configuration.projection.method, configuration.projection.params, currentDimension);
 
     rotationPanel.setState(configuration.transforms);
@@ -624,12 +729,14 @@ async function applyConfiguration(rawConfiguration) {
     viewer.setView(configuration.view);
     els.metricsReadout.innerHTML = "";
   } finally {
-    suppressSessionSave = false;
+    suppressSessionSave = previousSuppression;
   }
   scheduleSessionSave();
+  return requestId === sceneRequestId;
 }
 
 async function loadPresetById(id) {
+  const requestId = ++sceneRequestId;
   const previousId = activePresetId;
   const preset = presets.find((candidate) => candidate.id === id);
   if (!preset) {
@@ -639,12 +746,13 @@ async function loadPresetById(id) {
   }
   setPresetStatus(`Loading “${preset.name}”…`);
   try {
-    await applyConfiguration(preset.configuration);
+    if (!(await applyConfiguration(preset.configuration, requestId)) || requestId !== sceneRequestId) return;
     activePresetId = preset.id;
     refreshPresetSelect();
     presetStore.saveSession(captureConfiguration(), activePresetId);
     setPresetStatus(`Loaded “${preset.name}” paused`);
   } catch (err) {
+    if (requestId !== sceneRequestId) return;
     activePresetId = previousId;
     refreshPresetSelect();
     setPresetStatus(`Load failed: ${err.message}`, true);
@@ -652,45 +760,67 @@ async function loadPresetById(id) {
 }
 
 async function handleGenerate() {
+  const requestId = ++sceneRequestId;
+  refreshPresetSelect();
   els.structureError.textContent = "";
+  els.projectionError.textContent = "";
+  let projecting = false;
   try {
     const structureType = els.structureSelect.value;
+    const method = els.projectionSelect.value;
     const values = readForm(structureInputs);
     const { dimension, ...params } = values;
     const result = await api.generate(structureType, dimension, params);
+    if (requestId !== sceneRequestId) return false;
+    projecting = true;
+    const projectionParams = defaultProjectionParams(method, result.dimension);
+    const recipe = await api.project(method, result.dimension, result.points, projectionParams);
+    if (requestId !== sceneRequestId) return false;
 
+    // Keep the previous scene intact until its replacement points and projection are both ready.
     currentDimension = result.dimension;
     els.dimensionBadge.textContent = String(currentDimension);
-    viewer.setStructure(result.points, result.edges, result.labels);
+    viewer.setScene(result.points, result.edges, result.labels, recipe);
     renderMeta({ points: result.points.length, ...result.meta });
     rotationPanel.setDimension(currentDimension);
     positionPanel.setDimension(currentDimension);
+    els.projectionSelect.value = method;
     rebuildProjectionForm();
-    await handleApplyProjection();
+    updateAxisLegend(method, projectionParams, currentDimension);
     scheduleSessionSave();
+    return true;
   } catch (err) {
-    els.structureError.textContent = err.message;
+    if (requestId === sceneRequestId) {
+      (projecting ? els.projectionError : els.structureError).textContent = err.message;
+    }
+    return false;
   }
 }
 
 async function handleApplyProjection() {
+  const requestId = ++sceneRequestId;
+  refreshPresetSelect();
   els.projectionError.textContent = "";
   try {
     const method = els.projectionSelect.value;
+    const dimension = currentDimension;
     const params = readProjectionParams();
-    const recipe = await api.project(method, currentDimension, viewer.basePoints, params);
+    const recipe = await api.project(method, dimension, viewer.basePoints, params);
+    if (requestId !== sceneRequestId) return false;
     viewer.setProjectionRecipe(recipe);
-    updateAxisLegend(method, params, currentDimension);
+    updateAxisLegend(method, params, dimension);
     scheduleSessionSave();
+    return true;
   } catch (err) {
-    els.projectionError.textContent = err.message;
+    if (requestId === sceneRequestId) els.projectionError.textContent = err.message;
+    return false;
   }
 }
 
 async function handleAnalyze() {
   els.metricsReadout.innerHTML = "";
   try {
-    const { pointsNd, points3d } = viewer.getSnapshotForMetrics();
+    const { pointsNd, points3d } = await viewer.getSnapshotForMetrics();
     if (!pointsNd.length || !points3d.length) {
       throw new Error("Generate a structure and apply a projection first.");
     }
@@ -720,10 +850,11 @@ async function init() {
   els.generateBtn.addEventListener("click", handleGenerate);
   els.applyProjectionBtn.addEventListener("click", handleApplyProjection);
   els.addRotationBtn.addEventListener("click", () => rotationPanel.addRow());
-  els.pauseBtn.addEventListener("click", () => {
-    setPaused(!rotationsPaused);
-    scheduleSessionSave();
-  });
+  els.pauseBtn.addEventListener("click", togglePause);
+  els.detachBtn.hidden = typeof BroadcastChannel !== "function";
+  els.detachBtn.addEventListener("click", handleDetachClick);
+  els.reattachBtn.addEventListener("click", () => viewer.reattach());
+  els.focusDisplayBtn.addEventListener("click", () => viewer.focusDisplay());
   els.resetRotationBtn.addEventListener("click", () => {
     viewer.resetRotations();
     rotationPanel.resetAngleDisplays();
@@ -765,6 +896,7 @@ async function init() {
     const id = els.presetSelect.value;
     if (id) loadPresetById(id);
     else {
+      sceneRequestId += 1;
       activePresetId = null;
       setPresetStatus("Current session");
       scheduleSessionSave();
@@ -803,16 +935,28 @@ async function init() {
   rebuildProjectionForm();
   const session = presetStore.loadSession();
   if (session?.configuration) {
+    const requestId = ++sceneRequestId;
     try {
-      await applyConfiguration(session.configuration);
+      const applied = await applyConfiguration(session.configuration, requestId);
+      suppressSessionSave = false;
+      if (!applied || requestId !== sceneRequestId) {
+        scheduleSessionSave();
+        return;
+      }
       activePresetId = presets.some((preset) => preset.id === session.activePresetId)
         ? session.activePresetId
         : null;
       refreshPresetSelect();
       updatePresetDirtyIndicator(captureConfiguration());
       setPresetStatus("Restored previous session paused");
+      scheduleSessionSave();
       return;
     } catch (err) {
+      if (requestId !== sceneRequestId) {
+        suppressSessionSave = false;
+        scheduleSessionSave();
+        return;
+      }
       setPresetStatus(`Session restore skipped: ${err.message}`, true);
     }
   }
@@ -826,6 +970,13 @@ async function init() {
   scheduleSessionSave();
 }
 
-init().catch((err) => {
-  els.structureError.textContent = `Failed to initialize: ${err.message}`;
-});
+init()
+  .catch((err) => {
+    els.structureError.textContent = `Failed to initialize: ${err.message}`;
+  })
+  .finally(() => viewer.start());
+
+window.addEventListener("pagehide", () => viewer.announceClosing());
+
+// Handles for manual inspection and scripted checks.
+window.ndDebug = { viewer, localViewer };

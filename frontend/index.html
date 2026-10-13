@@ -39,6 +39,14 @@
       <span id="preset-status" role="status" aria-live="polite"></span>
       <input id="preset-file-input" type="file" accept="application/json,.json" hidden />
     </div>
+    <div id="view-toolbar" aria-label="View controls">
+      <button id="toggle-left-btn" class="icon-btn" aria-pressed="true" aria-label="Structure panel" data-tooltip="Show or hide the Structure panel. Drag the divider beside it to resize; double-click the divider to reset its width.">&#x25E7;</button>
+      <button id="toggle-right-btn" class="icon-btn" aria-pressed="true" aria-label="Projection panel" data-tooltip="Show or hide the Projection / transforms panel. Drag the divider beside it to resize; double-click the divider to reset its width.">&#x25E8;</button>
+      <button id="focus-view-btn" aria-pressed="false" data-tooltip="Hides the header and both panels so the visualization fills the window. Press Esc or F (or the button in the corner) to bring them back.">Focus</button>
+      <span id="view-status" role="status" aria-live="polite"></span>
+      <a id="display-manual-link" href="display.html" target="ndstudio-display" hidden data-tooltip="Opens the display page as a normal window or tab. It attaches to this window automatically as long as it is on this same address.">Open display page</a>
+      <button id="detach-btn" aria-pressed="false" data-tooltip="Moves the 3D visualization into its own window (drag it to another monitor, press F for fullscreen there) while every control stays here. Click again to bring it back; the pose, animation and camera carry over exactly.">Detach display</button>
+    </div>
     <div id="dimension-badge" data-tooltip="Read-only. Set from the server's response after a successful Generate, not from the Dimension field below until Generate succeeds.&#10;&#10;This value clamps Projection axis fields and the available plane/axis targets in every N-D transform row.">dimension: <span id="current-dimension">&ndash;</span></div>
   </header>
 
@@ -63,6 +71,15 @@
         <div class="axis-legend-row"><span class="axis-swatch axis-swatch-z"></span>Z <span id="axis-legend-z">&ndash;</span></div>
       </div>
       <div id="viewer-hint">drag to orbit &middot; scroll to zoom &middot; right-drag to pan</div>
+      <div id="viewer-detached" hidden>
+        <h2>Display detached</h2>
+        <p id="viewer-detached-text"></p>
+        <div class="viewer-detached-actions">
+          <button id="focus-display-btn" hidden data-tooltip="Raises the display window above other windows.">Bring display to front</button>
+          <button id="reattach-btn" class="primary" data-tooltip="Closes the display window and shows the visualization here again, continuing from the exact same pose and camera.">Reattach here</button>
+        </div>
+      </div>
+      <button id="focus-exit-btn" hidden data-tooltip="Show the header and panels again (Esc or F).">Exit focus view</button>
     </main>
 
     <aside id="projection-panel" class="panel">
@@ -106,6 +123,8 @@
       <button id="analyze-btn" data-tooltip="Sends the exact transformed and positioned N-D points and 3D projection most recently drawn on screen to the server for the five leakage metrics below.&#10;&#10;This differs from Apply Projection (which always uses the untransformed base points), so results can differ between clicks while transforms animate. For reproducible results, click Pause first (or set every transform row's speed to 0).">Analyze Leakage</button>
       <div id="metrics-readout" data-tooltip="Populated by Analyze Leakage. Shows a subset of each metric group's fields -- the full response includes a few extra fields visible only via the browser's network inspector."></div>
     </aside>
+    <div id="left-resizer" class="panel-resizer" role="separator" aria-orientation="vertical" aria-label="Resize Structure panel" aria-valuemin="220" aria-valuemax="480" tabindex="0" data-tooltip="Drag to resize the Structure panel. Arrow keys nudge it; double-click resets the width."></div>
+    <div id="right-resizer" class="panel-resizer" role="separator" aria-orientation="vertical" aria-label="Resize Projection panel" aria-valuemin="260" aria-valuemax="560" tabindex="0" data-tooltip="Drag to resize the Projection panel. Arrow keys nudge it; double-click resets the width."></div>
   </div>
 </div>
 <dialog id="preset-name-dialog">

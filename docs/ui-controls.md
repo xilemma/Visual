@@ -133,7 +133,7 @@ old metrics, and display the scene paused.
 - **Rename** — changes only the label and modified timestamp; duplicate names
   are rejected.
 - **Duplicate** — creates a new stable ID and timestamps with a suggested unique
-  `copy` name.
+  `copy` name. The current scene and selected preset stay unchanged.
 - **Delete** — confirms first, removes the named record, and leaves the current
   scene as an unnamed Current session.
 - **Export selected…** — downloads one indented, human-readable
@@ -143,7 +143,9 @@ old metrics, and display the scene paused.
 - **Import…** — accepts either exported form up to 1 MB, validates every
   configuration against the current Structure and Projection registries, and
   offers Replace, Keep both, or Cancel import for each name conflict. Keep both
-  assigns a unique name and new ID.
+  assigns a unique name and new ID. Import preserves the current scene and
+  selection, so Save continues to target the preset you were editing. Select an
+  imported preset from the dropdown to load it.
 
 The session snapshot is written at most once per second during valid control,
 animation-phase, Position, or camera changes, and once more during normal page
@@ -256,17 +258,22 @@ The only control that actually talks to the backend for structure
 generation, and the trigger for almost every other panel's refresh.
 `handleGenerate()` does, in order:
 
-1. Clear `#structure-error`.
+1. Clear `#structure-error` and `#projection-error`.
 2. Read `#structure-params` → split into `dimension` + the rest (`params`).
 3. `POST /api/generate` with `{structure_type, dimension, params}`.
-4. On success:
+4. Request a projection recipe for the generated points, using the method
+   selected when Generate was clicked and its schema defaults. The previous
+   scene remains visible while both requests run.
+5. After both requests succeed, if this is still the latest scene request:
    - Update `currentDimension` and the header badge from the response's
      `dimension` (not the request's).
-   - `viewer.setStructure(points, edges, labels)` — replaces the point
+   - `viewer.setScene(points, edges, labels, recipe)` — replaces the point
      cloud and **resets every transform angle/phase to 0** (Axis scales
      therefore return to factor 1; see
      [N-D transforms](#n-d-transforms)), and recomputes point colors from
      `labels`.
+   - The matching projection recipe travels in that same update to the
+     detached display, so it never draws the new points through the old recipe.
    - Render `#structure-meta` as `points: N` plus the structure's own
      `meta` dict (see table below).
    - `rotationPanel.setDimension(currentDimension)` — silently drops any
@@ -276,11 +283,10 @@ generation, and the trigger for almost every other panel's refresh.
      panel field to its schema default** (see
      [Cross-control interrelationships](#cross-control-interrelationships-read-this)
      for why this matters).
-   - `handleApplyProjection()` is called automatically, so the new
-     structure is immediately visible through whatever projection method is
-     currently selected.
-5. On failure: the thrown error's message is written to `#structure-error`
-   (nothing else changes — the viewer keeps showing the previous structure).
+6. On failure, show the message in `#structure-error` for generation failures
+   or `#projection-error` for projection failures. The previous scene and
+   recipe remain intact. Responses and errors from superseded requests are
+   ignored; a later Generate, Apply Projection, or preset load takes precedence.
 
 Meta fields shown in `#structure-meta` by structure type (from each
 generator in [ndstudio/structures/](../ndstudio/structures)):
@@ -355,6 +361,15 @@ Every animation frame (`Viewer._loop` in [viewer.js](../frontend/js/viewer.js)):
    geometry; point colors were fixed at Generate time (`label % 6` indexes
    a 6-color palette, so with more than 6 labels colors repeat).
 
+Before writing geometry, the renderer omits points whose projection is
+undefined or unstable at a stereographic pole or perspective camera plane,
+plus any edge incident to an omitted point. A divide is unstable when its
+denominator is within `1e-8` of the larger camera/radius or pole-coordinate
+magnitude. Non-finite coordinates and values outside Float32 range are also
+omitted. Original indices keep point colors aligned; points can reappear on
+the next animation frame. Focus-window counts still report the points inside
+the N-D window before this projection filtering.
+
 Because each angle/phase is persisted state rather than a formula over a
 shared clock, **Pause genuinely freezes the current pose and Resume
 continues from it** — no jump, no reset. Editing one row's `plane`/`speed`
@@ -428,12 +443,15 @@ rebuilds the form, so hand edits do not persist across either action.
 5. On failure, the error message goes to `#projection-error` and the
    viewer keeps the previous recipe.
 
+Only the latest scene request may apply its result. A delayed response from
+an older Apply, Generate, or preset load cannot replace newer scene state.
+
 ### Auto-apply on Generate
 
-`handleGenerate()` always finishes by calling `handleApplyProjection()`
-using whatever method/params are selected *after* `rebuildProjectionForm()`
-has already reset them to defaults. So a fresh structure is always visible
-immediately, using the currently selected method's **default** parameters.
+`handleGenerate()` prepares the projection with the selected method's
+**default** parameters before replacing the structure. Once the points and
+recipe are ready, it applies them together and rebuilds the Projection form
+to those defaults. A projection failure leaves the previous scene visible.
 
 ### Readout
 

@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  PRESETS_STORAGE_KEY,
+  PRESET_SCHEMA_VERSION,
+  PresetStore,
+  SESSION_STORAGE_KEY,
+  exportPresetBundle,
+  exportPresetDocument,
+  parsePresetFile,
+  uniquePresetName,
+  validateConfiguration,
+} from "../../frontend/js/presets.js";
+
+const structures = {
+  hypercube: {
+    params: {
+      dimension: { type: "int", default: 5, min: 4, max: 12 },
+      edge_length: { type: "float", default: 2, min: 0.5, max: 6 },
+    },
+  },
+};
+const projections = {
+  orthogonal: {
+    params: {
+      axis_x: { type: "int", default: 0, min: 0, max: 11 },
+      axis_y: { type: "int", default: 1, min: 0, max: 11 },
+      axis_z: { type: "int", default: 2, min: 0, max: 11 },
+    },
+  },
+};
+
+// Shape written by captureConfiguration() in main.js; keep in sync only if the preset schema version changes.
+const saved = () => ({
+  structure: { type: "hypercube", params: { dimension: 5, edge_length: 2 } },
+  projection: { method: "orthogonal", params: { axis_x: 0, axis_y: 1, axis_z: 2 } },
+  transforms: [
+    { type: "rotation", plane: [0, 1], speed: 0.05235987755982989, angleDeg: 12.5 },
+    { type: "scale", plane: [2, 2], speed: 0, angleDeg: 90 },
+  ],
+  position: [0, 0, 0, 0, 0],
+  window: { enabled: true, radius: 3 },
+  view: { position: [2.6, 2, 3.4], target: [0, 0, 0] },
+  paused: true,
+});
+
+const validate = (raw) => validateConfiguration(raw, structures, projections);
+
+function fakeStorage() {
+  const data = new Map();
+  return {
+    getItem: (key) => (data.has(key) ? data.get(key) : null),
+    setItem: (key, value) => data.set(key, String(value)),
+  };
+}
+
+test("a complete saved configuration validates unchanged and idempotently", () => {
+  const once = validate(saved());
+  assert.deepEqual(once, saved());
+  assert.deepEqual(validate(once), once);
+});
+
+test("configurations saved before the focus window existed default to window off, radius 3", () => {
+  const legacy = saved();
+  delete legacy.window;
+  assert.deepEqual(validate(legacy).window, { enabled: false, radius: 3 });
+});
+
+test("a missing camera view stays null and an absent paused flag is false", () => {
+  const legacy = saved();
+  delete legacy.view;
+  delete legacy.paused;
+  const result = validate(legacy);
+  assert.equal(result.view, null);
+  assert.equal(result.paused, false);
+});
+
+test("invalid configurations are still rejected", () => {
+  const bad = (mutate) => {
+    const raw = saved();
+    mutate(raw);
+    assert.throws(() => validate(raw));
+  };
+  bad((raw) => { raw.structure.type = "nope"; });
+  bad((raw) => { raw.transforms[0].plane = [0, 7]; });
+  bad((raw) => { raw.transforms.push({ type: "rotation", plane: [1, 0], speed: 0, angleDeg: 0 }); });
+  bad((raw) => { raw.transforms[0].speed = 3; });
+  bad((raw) => { raw.position = [0, 0, 0]; });
+  bad((raw) => { raw.window.radius = 99; });
+  bad((raw) => { raw.view.position = [1, 2]; });
+});
+
+test("PresetStore round-trips sessions and presets and ignores foreign or corrupt data", () => {
+  const storage = fakeStorage();
+  const store = new PresetStore(storage);
+  assert.equal(store.loadSession(), null);
+  assert.deepEqual(store.list(), []);
+
+  store.saveSession(saved(), "abc");
+  const session = store.loadSession();
+  assert.equal(session.activePresetId, "abc");
+  assert.deepEqual(session.configuration, saved());
+
+  const preset = store.create("  My preset  ", saved());
+  assert.equal(preset.name, "My preset");
+  assert.equal(preset.schemaVersion, PRESET_SCHEMA_VERSION);
+  store.write([preset]);
+  assert.deepEqual(store.list(), [preset]);
+
+  storage.setItem(SESSION_STORAGE_KEY, "{not json");
+  storage.setItem(PRESETS_STORAGE_KEY, JSON.stringify({ format: "other", schemaVersion: 1, presets: [preset] }));
+  assert.equal(store.loadSession(), null);
+  assert.deepEqual(store.list(), []);
+});
+
+test("preset files and bundles parse, and unsupported versions are rejected", () => {
+  const store = new PresetStore(fakeStorage());
+  const preset = store.create("A", saved());
+  assert.deepEqual(parsePresetFile(exportPresetDocument(preset)).map((p) => p.name), ["A"]);
+  assert.deepEqual(parsePresetFile(exportPresetBundle([preset, store.create("B", saved())])).map((p) => p.name), ["A", "B"]);
+  assert.throws(() => parsePresetFile({ ...exportPresetDocument(preset), schemaVersion: 2 }));
+  assert.throws(() => parsePresetFile({ schemaVersion: 1, format: "something-else" }));
+});
+
+test("uniquePresetName appends the first free numeric suffix", () => {
+  const presets = [{ id: "1", name: "Orbit" }, { id: "2", name: "orbit 2" }];
+  assert.equal(uniquePresetName("Orbit", presets), "Orbit 3");
+  assert.equal(uniquePresetName("Fresh", presets), "Fresh");
+  assert.equal(uniquePresetName("Orbit", presets, "1"), "Orbit");
+});
