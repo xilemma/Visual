@@ -20,6 +20,7 @@ export const MIRRORED_OPS = new Set([
   "setRotationAngle",
   "setOffset",
   "setWindowRadius",
+  "setSliceOptions",
   "setAnimating",
   "resetRotations",
   "setView",
@@ -48,7 +49,8 @@ export function viewsEqual(a, b, eps = VIEW_EPSILON) {
 /** Plain-data snapshot of everything a display needs to take over rendering from `viewer`. */
 export function captureViewerState(viewer, legend = null) {
   return {
-    structure: { points: viewer.basePoints, edges: viewer.edges, labels: viewer.labels },
+    structure: { points: viewer.basePoints, edges: viewer.edges, labels: viewer.labels, halfspaces: viewer.halfspaces },
+    slice: viewer.slice,
     recipe: viewer.projectionRecipe,
     rotations: viewer.rotations.map((r) => ({ id: r.id, type: r.type, plane: r.plane, speed: r.speed, angle: r.angle })),
     offset: viewer.offset,
@@ -61,13 +63,14 @@ export function captureViewerState(viewer, legend = null) {
 
 /** Rebuilds a captured state on `viewer` through its normal setters, including exact rotation phases. */
 export function applyViewerState(viewer, state) {
-  const { points, edges, labels } = state.structure;
-  viewer.setStructure(points, edges, labels);
+  const { points, edges, labels, halfspaces } = state.structure;
+  viewer.setStructure(points, edges, labels, halfspaces ?? null);
   viewer.setProjectionRecipe(state.recipe);
   viewer.setRotations(state.rotations);
   for (const r of state.rotations) viewer.setRotationAngle(r.id, r.angle);
   viewer.setOffset(state.offset);
   viewer.setWindowRadius(state.windowRadius);
+  if (state.slice) viewer.setSliceOptions(state.slice);
   viewer.setAnimating(state.animating);
   if (state.view) viewer.setView(state.view);
 }

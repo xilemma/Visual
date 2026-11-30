@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from . import (
+    cell_24,
     cell_120,
     cell_600,
     clifford_torus,
@@ -125,6 +126,13 @@ STRUCTURES: dict[str, dict[str, Any]] = {
             "resolution_u": {"type": "int", "default": 24, "min": 4, "max": 40},
             "resolution_v": {"type": "int", "default": 24, "min": 4, "max": 40},
             "scale": {"type": "float", "default": 1.0, "min": 0.1, "max": 5},
+        },
+    },
+    "24_cell": {
+        "label": "24-cell",
+        "generator": cell_24.generate,
+        "params": {
+            "dimension": {"type": "choice", "default": 4, "options": [4]},
         },
     },
     "600_cell": {

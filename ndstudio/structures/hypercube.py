@@ -24,4 +24,12 @@ def generate(dimension: int, params: dict) -> StructureResult:
             if j > i:
                 edges.append((i, j))
 
-    return StructureResult(points=points, edges=edges, meta={"num_vertices": m})
+    # 2n facets, one per +-axis: |x_d| <= half.
+    normals = np.vstack([np.eye(n), -np.eye(n)])
+    halfspaces = {
+        "normals": normals,
+        "offsets": np.full(2 * n, half),
+        "circumradius": float(half * np.sqrt(n)),
+    }
+
+    return StructureResult(points=points, edges=edges, meta={"num_vertices": m}, halfspaces=halfspaces)

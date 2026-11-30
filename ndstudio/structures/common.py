@@ -12,12 +12,35 @@ MAX_POINTS = 2000
 MAX_ITERATIONS = 500
 
 
+# Largest facet list the browser slicer is expected to handle interactively.
+MAX_HALFSPACES = 1024
+
+
 @dataclass
 class StructureResult:
     points: np.ndarray
     edges: list[tuple[int, int]] | None = None
     labels: list[int] | None = None
     meta: dict = field(default_factory=dict)
+    # Convex polytopes only: {"normals": (m, n), "offsets": (m,), "circumradius": float} describing
+    # {x : normals @ x <= offsets} with unit normals, centered on the origin. Used for exact cross-sections.
+    halfspaces: dict | None = None
+
+
+def halfspaces_from_normals(normals: np.ndarray, points: np.ndarray) -> dict:
+    """H-representation of conv(points) when the (outward) facet normal directions are already known.
+
+    Each offset is the support function of the vertices along its normal, so the result is exact for any
+    polytope whose facet normals are `normals` -- no hull computation needed.
+    """
+    unit = np.asarray(normals, dtype=float)
+    unit = unit / np.linalg.norm(unit, axis=1, keepdims=True)
+    offsets = (np.asarray(points, dtype=float) @ unit.T).max(axis=0)
+    return {
+        "normals": unit,
+        "offsets": offsets,
+        "circumradius": float(np.linalg.norm(points, axis=1).max()),
+    }
 
 
 def get_rng(seed: int | None) -> np.random.Generator:

@@ -41,6 +41,7 @@ const saved = () => ({
   ],
   position: [0, 0, 0, 0, 0],
   window: { enabled: true, radius: 3 },
+  slice: { enabled: true, ghost: 0.5, fill: true, edges: false, vertices: true, colorBy: "facet" },
   view: { position: [2.6, 2, 3.4], target: [0, 0, 0] },
   paused: true,
 });
@@ -67,6 +68,12 @@ test("configurations saved before the focus window existed default to window off
   assert.deepEqual(validate(legacy).window, { enabled: false, radius: 3 });
 });
 
+test("configurations saved before exact cross-sections existed default to the section off", () => {
+  const legacy = saved();
+  delete legacy.slice;
+  assert.deepEqual(validate(legacy).slice, { enabled: false, ghost: 0.3, fill: true, edges: true, vertices: true, colorBy: "lean" });
+});
+
 test("a missing camera view stays null and an absent paused flag is false", () => {
   const legacy = saved();
   delete legacy.view;
@@ -89,6 +96,8 @@ test("invalid configurations are still rejected", () => {
   bad((raw) => { raw.position = [0, 0, 0]; });
   bad((raw) => { raw.window.radius = 99; });
   bad((raw) => { raw.view.position = [1, 2]; });
+  bad((raw) => { raw.slice.ghost = 2; });
+  bad((raw) => { raw.slice.colorBy = "rainbow"; });
 });
 
 test("PresetStore round-trips sessions and presets and ignores foreign or corrupt data", () => {

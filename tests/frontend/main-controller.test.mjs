@@ -142,12 +142,22 @@ class PositionPanel {
   setOffset(offset) { this.offset = [...offset]; this.onChange(this.offset); }
   getOffset() { return [...this.offset]; }
   reset() { this.setOffset(this.offset.map(() => 0)); }
+  setDepthAxes(axes) { this.depthAxes = [...axes]; }
 }
+
+// Initial control values the real page gets from index.html.
+const ELEMENT_DEFAULTS = {
+  "slice-fill-checkbox": { checked: true },
+  "slice-edges-checkbox": { checked: true },
+  "slice-vertices-checkbox": { checked: true },
+  "slice-ghost-slider": { value: "0.3" },
+  "slice-color-select": { value: "lean" },
+};
 
 async function controller({ presets = [], activeId = null, initialGenerate = null, initialProject = null, waitForInit = true, hostClass = DisplayHost } = {}) {
   const elements = new Map();
   const byId = (id) => {
-    if (!elements.has(id)) elements.set(id, new Element(id.endsWith("-select") ? "select" : "div"));
+    if (!elements.has(id)) elements.set(id, Object.assign(new Element(id.endsWith("-select") ? "select" : "div"), ELEMENT_DEFAULTS[id]));
     return elements.get(id);
   };
   const document = { getElementById: byId, createElement: (tag) => new Element(tag), addEventListener() {}, body: new Element("body") };

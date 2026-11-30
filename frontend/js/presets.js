@@ -1,4 +1,5 @@
 export const PRESET_SCHEMA_VERSION = 1;
+export const SLICE_COLOR_MODES = ["lean", "facet", "flat"];
 export const PRESETS_STORAGE_KEY = "nd-projection-studio.presets.v1";
 export const SESSION_STORAGE_KEY = "nd-projection-studio.session.v1";
 
@@ -168,12 +169,30 @@ export function validateConfiguration(raw, structuresSchema, projectionsSchema) 
     windowConfig = { enabled: !!raw.window.enabled, radius };
   }
 
+  // Absent in presets/sessions saved before exact cross-sections existed -- default to off.
+  let slice = { enabled: false, ghost: 0.3, fill: true, edges: true, vertices: true, colorBy: "lean" };
+  if (raw.slice != null) {
+    if (!isObject(raw.slice)) throw new Error("Preset cross-section configuration is invalid.");
+    const ghost = Number(raw.slice.ghost);
+    if (!Number.isFinite(ghost) || ghost < 0 || ghost > 1) throw new Error("Preset shadow strength must be between 0 and 1.");
+    if (!SLICE_COLOR_MODES.includes(raw.slice.colorBy)) throw new Error("Preset cross-section face colour is invalid.");
+    slice = {
+      enabled: !!raw.slice.enabled,
+      ghost,
+      fill: !!raw.slice.fill,
+      edges: !!raw.slice.edges,
+      vertices: !!raw.slice.vertices,
+      colorBy: raw.slice.colorBy,
+    };
+  }
+
   return {
     structure: { type: raw.structure.type, params: structureParams },
     projection: { method: raw.projection.method, params: projectionParams },
     transforms,
     position,
     window: windowConfig,
+    slice,
     view,
     paused: !!raw.paused,
   };

@@ -48,6 +48,7 @@ export class DisplayHost {
     this._timers = { connect: null, grace: null, attach: null, detach: null, closed: null };
     this._transformListener = null;
     this._windowListener = null;
+    this._sectionListener = null;
 
     this.channel.onmessage = (event) => this._onMessage(event.data);
   }
@@ -78,14 +79,27 @@ export class DisplayHost {
 
   // ---- Viewer surface: every mutator updates the local mirror first, then the display ----
 
-  setScene(points, edges, labels, recipe) {
-    this.local.setScene(points, edges, labels, recipe);
-    this._mirror("setScene", [points, edges, labels, recipe]);
+  setScene(points, edges, labels, recipe, halfspaces = null) {
+    this.local.setScene(points, edges, labels, recipe, halfspaces);
+    this._mirror("setScene", [points, edges, labels, recipe, halfspaces]);
   }
 
-  setStructure(points, edges, labels) {
-    this.local.setStructure(points, edges, labels);
-    this._mirror("setStructure", [points, edges, labels]);
+  setStructure(points, edges, labels, halfspaces = null) {
+    this.local.setStructure(points, edges, labels, halfspaces);
+    this._mirror("setStructure", [points, edges, labels, halfspaces]);
+  }
+
+  setSliceOptions(options) {
+    this.local.setSliceOptions(options);
+    this._mirror("setSliceOptions", [options]);
+  }
+
+  get slice() {
+    return this.local.slice;
+  }
+
+  get sliceAvailable() {
+    return this.local.sliceAvailable;
   }
 
   setProjectionRecipe(recipe) {
@@ -153,6 +167,11 @@ export class DisplayHost {
   setWindowStateListener(listener) {
     this._windowListener = listener;
     this.local.setWindowStateListener(listener);
+  }
+
+  setSectionStateListener(listener) {
+    this._sectionListener = listener;
+    this.local.setSectionStateListener(listener);
   }
 
   setViewChangeListener(listener) {
@@ -255,6 +274,9 @@ export class DisplayHost {
         break;
       case "window":
         this._windowListener?.({ visible: message.visible, total: message.total });
+        break;
+      case "section":
+        this._sectionListener?.(message.stats);
         break;
       case "view":
         this._adoptView(message.view);

@@ -1,4 +1,5 @@
 import { applyRotations, translate, windowFilter, applyProjection } from "./mathnd.js";
+import { computeSection, flattenHalfspaces, transformHalfspaces } from "./slicer.js";
 
 // Clamp dt so a backgrounded/throttled tab can't produce one huge angle jump on return.
 export const MAX_DT_SECONDS = 0.25;
@@ -8,6 +9,32 @@ export const EMIT_INTERVAL_MS = 100;
 // overflow those buffers; omit them rather than drawing infinities or clamping
 // points onto a made-up position. Small values that round to zero are safe.
 const MAX_FLOAT32 = 3.4028234663852886e38;
+
+export const DEFAULT_SLICE = Object.freeze({
+  enabled: false, // draw the exact cross-section
+  ghost: 0.3, // brightness of the ordinary projection kept behind it (0 hides it)
+  fill: true,
+  edges: true,
+  vertices: true,
+  colorBy: "lean", // lean | facet | flat
+  axes: [0, 1, 2], // the coordinate axes spanning the slice; every other coordinate is 0 (Position moves the object through it)
+});
+
+/** Exact cross-section of the current structure, or null when slicing is off or the structure has no facet data. Cached while nothing it depends on changes. */
+export function computeSceneSection(scene) {
+  if (!scene.slice.enabled || !scene._halfspaces) return null;
+  const signature = [
+    scene._halfspacesVersion,
+    scene.slice.axes.join(),
+    scene.offset.join(),
+    scene.rotations.map((r) => `${r.plane.join(":")}@${r.angle}`).join(),
+  ].join("|");
+  if (scene._sectionCache?.signature === signature) return scene._sectionCache.section;
+  const transformed = transformHalfspaces(scene._halfspaces, scene.rotations, scene.offset);
+  const section = computeSection(transformed, { axes: scene.slice.axes, offset: scene.offset });
+  scene._sectionCache = { signature, section };
+  return section;
+}
 
 /** The per-frame pipeline: rotations -> translation -> focus window -> projection -> renderable points. Null until a structure and recipe exist. */
 export function computeFrame(scene) {
@@ -37,6 +64,7 @@ export function computeFrame(scene) {
   return {
     points: keptPoints, edges: keptEdges, indices: keptIndices, projected: keptProjected,
     windowPointCount: points.length,
+    section: computeSceneSection(scene),
   };
 }
 
@@ -46,6 +74,13 @@ export class SceneCore {
     this.basePoints = [];
     this.edges = [];
     this.labels = null;
+    this.halfspaces = null; // plain {normals, offsets, circumradius} for convex polytopes; null otherwise
+    this._halfspaces = null; // the same, flattened for the slicer
+    this._halfspacesVersion = 0;
+    this._sectionCache = null;
+    this.slice = { ...DEFAULT_SLICE };
+    this._sectionStateListener = null;
+    this._lastSectionStateEmit = null;
     this.rotations = []; // each entry: { id, plane: [i, j], speed, angle }
     this.offset = []; // N-D translation offset, added after rotation, before projection
     this.windowRadius = Infinity; // focus-window clip radius from the origin, after rotation+offset, before projection; Infinity = disabled
@@ -60,22 +95,35 @@ export class SceneCore {
     this._lastProjected = [];
   }
 
-  setStructure(points, edges, labels) {
+  setStructure(points, edges, labels, halfspaces = null) {
     this.basePoints = points;
     this.edges = edges || [];
     this.labels = labels || null;
+    this.halfspaces = halfspaces || null;
+    this._halfspaces = flattenHalfspaces(halfspaces);
+    this._halfspacesVersion += 1;
     this.resetRotations();
   }
 
+  /** Merges in slice display options (enabled, ghost, fill, edges, vertices, colorBy, axes). */
+  setSliceOptions(options) {
+    this.slice = { ...this.slice, ...options };
+  }
+
+  /** True when the current structure carries facet data, i.e. can be cut exactly. */
+  get sliceAvailable() {
+    return this._halfspaces !== null;
+  }
+
   /** Replaces points and their matching projection in one render boundary, resetting Position and retaining only valid transform targets. */
-  setScene(points, edges, labels, recipe) {
+  setScene(points, edges, labels, recipe, halfspaces = null) {
     const dimension = points[0]?.length ?? 0;
     this.rotations = this.rotations.filter((rotation) =>
       rotation.plane.every((axis) => Number.isInteger(axis) && axis >= 0 && axis < dimension)
     ).slice(0, dimension);
     this.setOffset(Array(dimension).fill(0));
     // Dynamic dispatch keeps Viewer's per-point colors synchronized with the new structure.
-    this.setStructure(points, edges, labels);
+    this.setStructure(points, edges, labels, halfspaces);
     this.setProjectionRecipe(recipe);
   }
 
@@ -118,6 +166,11 @@ export class SceneCore {
     this._transformStateListener = listener;
   }
 
+  /** Subscribe to live section statistics (emitted at most 10 times/second): { enabled, available, empty, faces, edges, vertices, volume }. */
+  setSectionStateListener(listener) {
+    this._sectionStateListener = listener;
+  }
+
   /** Subscribe to live { visible, total } focus-window counts (emitted at most 10 times/second). */
   setWindowStateListener(listener) {
     this._windowStateListener = listener;
@@ -157,6 +210,22 @@ export class SceneCore {
     ) {
       this._lastWindowStateEmit = now;
       this._windowStateListener({ visible: frame.windowPointCount, total: this.basePoints.length });
+    }
+    if (
+      this._sectionStateListener &&
+      (this._lastSectionStateEmit == null || now - this._lastSectionStateEmit >= EMIT_INTERVAL_MS)
+    ) {
+      this._lastSectionStateEmit = now;
+      const section = frame.section;
+      this._sectionStateListener({
+        enabled: this.slice.enabled,
+        available: this.sliceAvailable,
+        empty: !section || section.empty,
+        faces: section?.counts.faces ?? 0,
+        edges: section?.counts.edges ?? 0,
+        vertices: section?.counts.vertices ?? 0,
+        volume: section?.volume ?? 0,
+      });
     }
     this._lastTransformed = frame.points;
     this._lastProjected = frame.projected;

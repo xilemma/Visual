@@ -34,6 +34,7 @@ export class DisplayEndpoint {
     this.channel.onmessage = (event) => this._onMessage(event.data);
     this.viewer.setTransformStateListener((angles) => this._push({ t: "angles", epoch: this.appliedEpoch, angles: [...angles] }));
     this.viewer.setWindowStateListener(({ visible, total }) => this._push({ t: "window", visible, total }));
+    this.viewer.setSectionStateListener((stats) => this._push({ t: "section", stats }));
     this.viewer.setViewChangeListener(() => this._scheduleViewPush());
     this._setState("idle");
     this.announce();

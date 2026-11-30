@@ -1,9 +1,11 @@
 """Cross-polytope (orthoplex): 2n vertices at +-e_i, edges connect all non-antipodal pairs."""
 from __future__ import annotations
 
+from itertools import product
+
 import numpy as np
 
-from .common import StructureResult, require_dimension, require_float_range
+from .common import MAX_HALFSPACES, StructureResult, require_dimension, require_float_range
 
 
 def generate(dimension: int, params: dict) -> StructureResult:
@@ -23,4 +25,14 @@ def generate(dimension: int, params: dict) -> StructureResult:
             if j != antipode:
                 edges.append((i, j))
 
-    return StructureResult(points=points, edges=edges, meta={"num_vertices": m})
+    # 2^n facets, one per sign vector s: s.x <= radius. Skipped when the list is too long to slice interactively.
+    halfspaces = None
+    if 2**n <= MAX_HALFSPACES:
+        signs = np.array(list(product((-1.0, 1.0), repeat=n)))
+        halfspaces = {
+            "normals": signs / np.sqrt(n),
+            "offsets": np.full(2**n, radius / np.sqrt(n)),
+            "circumradius": float(radius),
+        }
+
+    return StructureResult(points=points, edges=edges, meta={"num_vertices": m}, halfspaces=halfspaces)

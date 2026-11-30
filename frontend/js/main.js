@@ -42,6 +42,15 @@ const els = {
   windowRadiusNumber: document.getElementById("window-radius-number"),
   windowReadout: document.getElementById("window-readout"),
 
+  sliceEnabled: document.getElementById("slice-enabled-checkbox"),
+  sliceFill: document.getElementById("slice-fill-checkbox"),
+  sliceEdges: document.getElementById("slice-edges-checkbox"),
+  sliceVertices: document.getElementById("slice-vertices-checkbox"),
+  sliceColor: document.getElementById("slice-color-select"),
+  sliceGhost: document.getElementById("slice-ghost-slider"),
+  sliceUnavailable: document.getElementById("slice-unavailable"),
+  sliceReadout: document.getElementById("slice-readout"),
+
   analyzeBtn: document.getElementById("analyze-btn"),
   metricsReadout: document.getElementById("metrics-readout"),
 
@@ -113,6 +122,7 @@ viewer.setTransformStateListener((liveAngles) => {
 viewer.setWindowStateListener(({ visible, total }) => {
   els.windowReadout.textContent = windowEnabled ? `${visible} of ${total} points visible` : "";
 });
+viewer.setSectionStateListener((stats) => renderSliceReadout(stats));
 const positionPanel = new PositionPanel(els.positionControls, (offset) => {
   viewer.setOffset(offset);
   scheduleSessionSave();
@@ -202,6 +212,49 @@ function handleDetachClick() {
   els.manualDisplayLink.hidden = true;
   const result = viewer.detach();
   if (!result.ok) els.manualDisplayLink.hidden = false;
+}
+
+const SLICE_AXES = 3; // the section is cut by the subspace of the first three axes; every further axis is slice depth
+
+function readSliceControls() {
+  return {
+    enabled: els.sliceEnabled.checked,
+    ghost: parseFloat(els.sliceGhost.value),
+    fill: els.sliceFill.checked,
+    edges: els.sliceEdges.checked,
+    vertices: els.sliceVertices.checked,
+    colorBy: els.sliceColor.value,
+  };
+}
+
+function writeSliceControls(slice) {
+  els.sliceEnabled.checked = slice.enabled;
+  els.sliceGhost.value = String(slice.ghost);
+  els.sliceFill.checked = slice.fill;
+  els.sliceEdges.checked = slice.edges;
+  els.sliceVertices.checked = slice.vertices;
+  els.sliceColor.value = slice.colorBy;
+}
+
+/** Pushes the cross-section controls to the Viewer; a structure without facet data cannot be cut, so the toggle is forced off. */
+function applySliceState() {
+  const available = viewer.sliceAvailable;
+  els.sliceEnabled.disabled = !available;
+  els.sliceUnavailable.hidden = available;
+  if (!available) els.sliceEnabled.checked = false;
+  const options = readSliceControls();
+  viewer.setSliceOptions(options);
+  positionPanel.setDepthAxes(
+    options.enabled ? Array.from({ length: Math.max(0, currentDimension - SLICE_AXES) }, (_, i) => SLICE_AXES + i) : []
+  );
+  if (!options.enabled) els.sliceReadout.textContent = "";
+}
+
+function renderSliceReadout(stats) {
+  if (!stats || !stats.enabled || !stats.available) return;
+  els.sliceReadout.textContent = stats.empty
+    ? "Empty: the slice misses the object. Adjust the depth Position axes or the transforms."
+    : `${stats.faces} faces · ${stats.edges} edges · ${stats.vertices} vertices · volume ${stats.volume.toFixed(4)}`;
 }
 
 /** Pushes enabled/radius to the Viewer and syncs the slider/number disabled state + readout. */
@@ -442,6 +495,7 @@ function captureConfiguration() {
     transforms: rotationPanel.getState(viewer.getRotationAngles()),
     position: positionPanel.getOffset(),
     window: { enabled: windowEnabled, radius: windowRadius },
+    slice: readSliceControls(),
     view: viewer.getView(),
     paused: rotationsPaused,
   };
@@ -708,7 +762,7 @@ async function applyConfiguration(rawConfiguration, requestId = ++sceneRequestId
 
     currentDimension = generated.dimension;
     els.dimensionBadge.textContent = String(currentDimension);
-    viewer.setScene(generated.points, generated.edges, generated.labels, recipe);
+    viewer.setScene(generated.points, generated.edges, generated.labels, recipe, generated.halfspaces ?? null);
     renderMeta({ points: generated.points.length, ...generated.meta });
     rotationPanel.setDimension(currentDimension);
     positionPanel.setDimension(currentDimension);
@@ -726,6 +780,8 @@ async function applyConfiguration(rawConfiguration, requestId = ++sceneRequestId
     els.windowRadiusSlider.value = String(windowRadius);
     els.windowRadiusNumber.value = String(windowRadius);
     applyWindowState();
+    writeSliceControls(configuration.slice);
+    applySliceState();
     viewer.setView(configuration.view);
     els.metricsReadout.innerHTML = "";
   } finally {
@@ -780,10 +836,11 @@ async function handleGenerate() {
     // Keep the previous scene intact until its replacement points and projection are both ready.
     currentDimension = result.dimension;
     els.dimensionBadge.textContent = String(currentDimension);
-    viewer.setScene(result.points, result.edges, result.labels, recipe);
+    viewer.setScene(result.points, result.edges, result.labels, recipe, result.halfspaces ?? null);
     renderMeta({ points: result.points.length, ...result.meta });
     rotationPanel.setDimension(currentDimension);
     positionPanel.setDimension(currentDimension);
+    applySliceState();
     els.projectionSelect.value = method;
     rebuildProjectionForm();
     updateAxisLegend(method, projectionParams, currentDimension);
@@ -890,6 +947,10 @@ async function init() {
     applyWindowState();
     scheduleSessionSave();
   });
+  for (const control of [els.sliceEnabled, els.sliceFill, els.sliceEdges, els.sliceVertices, els.sliceColor]) {
+    control.addEventListener("change", applySliceState);
+  }
+  els.sliceGhost.addEventListener("input", applySliceState);
   els.analyzeBtn.addEventListener("click", handleAnalyze);
 
   els.presetSelect.addEventListener("change", () => {

@@ -527,6 +527,13 @@ export class PositionPanel {
     this.onChange = onChange;
     this.offset = []; // one entry per axis
     this.dimension = 4;
+    this.depthAxes = new Set(); // axes the cross-section treats as depth: the slice sits at 0 on each
+  }
+
+  /** Labels the axes that act as slice depth while a cross-section is shown. */
+  setDepthAxes(axes) {
+    this.depthAxes = new Set(axes);
+    this._render();
   }
 
   setDimension(dimension) {
@@ -562,7 +569,7 @@ export class PositionPanel {
 
       const label = document.createElement("span");
       label.className = "position-axis-label";
-      label.textContent = `axis ${axis + 1}`;
+      label.textContent = this.depthAxes.has(axis) ? `axis ${axis + 1} depth` : `axis ${axis + 1}`;
 
       const slider = document.createElement("input");
       slider.type = "range";

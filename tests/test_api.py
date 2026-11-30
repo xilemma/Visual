@@ -56,7 +56,7 @@ def test_generate_hopf_fibration():
 
 @pytest.mark.parametrize(
     ("structure_type", "vertex_count", "edge_count"),
-    [("600_cell", 120, 720), ("120_cell", 600, 1200)],
+    [("24_cell", 24, 96), ("600_cell", 120, 720), ("120_cell", 600, 1200)],
 )
 def test_generate_regular_4d_polytopes(structure_type, vertex_count, edge_count):
     r = client.post("/api/generate", json={"structure_type": structure_type, "dimension": 4, "params": {}})
@@ -65,6 +65,26 @@ def test_generate_regular_4d_polytopes(structure_type, vertex_count, edge_count)
     assert body["dimension"] == 4
     assert len(body["points"]) == vertex_count
     assert len(body["edges"]) == edge_count
+
+
+@pytest.mark.parametrize(
+    ("structure_type", "dimension", "facets"),
+    [("hypercube", 5, 10), ("cross_polytope", 5, 32), ("simplex", 6, 7), ("24_cell", 4, 24), ("600_cell", 4, 600), ("120_cell", 4, 120)],
+)
+def test_generate_returns_facets_for_convex_polytopes(structure_type, dimension, facets):
+    r = client.post("/api/generate", json={"structure_type": structure_type, "dimension": dimension, "params": {}})
+    body = r.json()
+    halfspaces = body["halfspaces"]
+    assert len(halfspaces["normals"]) == len(halfspaces["offsets"]) == facets == body["meta"]["num_facets"]
+    assert len(halfspaces["normals"][0]) == dimension
+    assert halfspaces["circumradius"] > 0
+
+
+def test_generate_omits_facets_for_non_polytopes():
+    r = client.post("/api/generate", json={"structure_type": "random_cloud", "dimension": 5, "params": {"num_points": 20}})
+    body = r.json()
+    assert body["halfspaces"] is None
+    assert "num_facets" not in body["meta"]
 
 
 def test_generate_bad_dimension_returns_422():

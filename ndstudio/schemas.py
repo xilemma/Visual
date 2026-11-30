@@ -16,6 +16,8 @@ class GenerateResponse(BaseModel):
     labels: list[int] | None = None
     meta: dict = Field(default_factory=dict)
     dimension: int
+    # Convex polytopes only: {"normals": [[...]], "offsets": [...], "circumradius": float}, see StructureResult.
+    halfspaces: dict | None = None
 
 
 class ProjectRequest(BaseModel):

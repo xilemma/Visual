@@ -106,6 +106,38 @@
         <button id="reset-position-btn" data-tooltip="Snaps every Position axis back to 0. N-D transform angles and phases are unchanged.">Reset position</button>
       </div>
 
+      <h2 data-tooltip="Instead of flattening the structure into a shadow, cut it with the 3-D slice spanned by the first three axes and draw the exact solid that is left. Position moves the object through the slice; N-D transforms turn it. Available for convex polytopes (hypercube, cross-polytope, simplex, 24-, 120- and 600-cell).">Exact cross-section</h2>
+      <div class="field">
+        <label for="slice-enabled-checkbox" data-tooltip="Draws the exact 3-D cross-section of the polytope: every face is a true piece of one of its N-D facets, with true lengths and angles (unlike a projection).">Show cross-section</label>
+        <input type="checkbox" id="slice-enabled-checkbox" disabled data-tooltip="Draws the exact 3-D cross-section of the polytope: every face is a true piece of one of its N-D facets, with true lengths and angles (unlike a projection)." />
+      </div>
+      <div id="slice-unavailable" class="hint-text" hidden>This structure has no facet data, so it cannot be cut. Choose a convex polytope (hypercube, cross-polytope, simplex, 24-, 120- or 600-cell).</div>
+      <div class="field">
+        <label for="slice-fill-checkbox" data-tooltip="Translucent faces. Overlapping faces add up, so denser glass means more surface along your line of sight.">Faces</label>
+        <input type="checkbox" id="slice-fill-checkbox" checked data-tooltip="Translucent faces. Overlapping faces add up, so denser glass means more surface along your line of sight." />
+      </div>
+      <div class="field">
+        <label for="slice-edges-checkbox" data-tooltip="The section's edges, each one a slice through a 2-D face of the N-D object.">Edges</label>
+        <input type="checkbox" id="slice-edges-checkbox" checked data-tooltip="The section's edges, each one a slice through a 2-D face of the N-D object." />
+      </div>
+      <div class="field">
+        <label for="slice-vertices-checkbox" data-tooltip="The section's corners, each one where an edge of the N-D object crosses the slice.">Vertices</label>
+        <input type="checkbox" id="slice-vertices-checkbox" checked data-tooltip="The section's corners, each one where an edge of the N-D object crosses the slice." />
+      </div>
+      <div class="field">
+        <label for="slice-color-select" data-tooltip="Lean: warm faces grow outward and cool faces shrink as you raise the first hidden Position axis; grey faces stand straight through the slice. Source facet: one hue per N-D facet. Flat: one colour.">Face colour</label>
+        <select id="slice-color-select" data-tooltip="Lean: warm faces grow outward and cool faces shrink as you raise the first hidden Position axis; grey faces stand straight through the slice. Source facet: one hue per N-D facet. Flat: one colour.">
+          <option value="lean">Lean into hidden axis</option>
+          <option value="facet">Source facet</option>
+          <option value="flat">Flat</option>
+        </select>
+      </div>
+      <div class="position-row">
+        <span class="position-axis-label">Shadow</span>
+        <input type="range" id="slice-ghost-slider" min="0" max="1" step="0.05" value="0.3" data-tooltip="How strongly the ordinary projection stays visible behind the section. It uses the Projection panel's method, so choose Orthogonal with axes 1, 2, 3 for the shadow to share the section's frame. 0 hides it." />
+      </div>
+      <div id="slice-readout" class="meta-readout" data-tooltip="Face, edge and vertex counts and the volume of the current section. They change in steps exactly when the slice passes a corner of the N-D object. Updates live, at most 10 times per second."></div>
+
       <h2 data-tooltip="Hard-clips the point cloud to a sphere around the origin, applied every frame after N-D transforms and Position, before projection. Purely client-side -- lets you inspect one region of a structure instead of always seeing the whole thing at once. Position aims the window: drag it to bring a different part of the object inside this fixed-size sphere.">Focus window</h2>
       <div class="field">
         <label for="window-enabled-checkbox" data-tooltip="When off (default), every point is projected -- exactly as before this control existed.">Enable focus window</label>

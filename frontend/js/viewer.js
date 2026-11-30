@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { SceneCore } from "./scene-core.js";
+import { SectionLayer } from "./section-layer.js";
 
 const PALETTE = [
   [0.36, 0.64, 0.98],
@@ -82,7 +83,7 @@ export class Viewer extends SceneCore {
     this.scene.add(new THREE.AmbientLight(0xffffff, 1.0));
 
     this.pointsGeometry = new THREE.BufferGeometry();
-    this.pointsMaterial = new THREE.PointsMaterial({ size: 0.07, vertexColors: true, sizeAttenuation: true });
+    this.pointsMaterial = new THREE.PointsMaterial({ size: 0.07, vertexColors: true, sizeAttenuation: true, transparent: true });
     this.pointsObject = new THREE.Points(this.pointsGeometry, this.pointsMaterial);
     this.scene.add(this.pointsObject);
 
@@ -90,6 +91,8 @@ export class Viewer extends SceneCore {
     this.lineMaterial = new THREE.LineBasicMaterial({ color: 0x4f7cc9, transparent: true, opacity: 0.45 });
     this.lineObject = new THREE.LineSegments(this.lineGeometry, this.lineMaterial);
     this.scene.add(this.lineObject);
+
+    this.sectionLayer = new SectionLayer(this.scene);
 
     this.baseColors = null; // Float32Array indexed by original point index, decoupled from the (possibly filtered/compacted) geometry
     this._suspended = false;
@@ -153,9 +156,26 @@ export class Viewer extends SceneCore {
     this._raf = requestAnimationFrame(this._loop);
   }
 
-  setStructure(points, edges, labels) {
-    super.setStructure(points, edges, labels);
+  setStructure(points, edges, labels, halfspaces = null) {
+    super.setStructure(points, edges, labels, halfspaces);
     this._colorFromLabels();
+    this._applySliceAppearance();
+  }
+
+  setSliceOptions(options) {
+    super.setSliceOptions(options);
+    this._applySliceAppearance();
+  }
+
+  /** While slicing, the ordinary projection dims to a "shadow" behind the section (ghost = 0 hides it). */
+  _applySliceAppearance() {
+    const slicing = this.slice.enabled && this.sliceAvailable;
+    const ghost = slicing ? this.slice.ghost : 1;
+    this.pointsMaterial.opacity = ghost;
+    this.pointsObject.visible = ghost > 0.001;
+    this.lineMaterial.opacity = 0.45 * ghost;
+    this.lineObject.visible = ghost > 0.001;
+    this.sectionLayer.setVisible(slicing);
   }
 
   getView() {
@@ -193,7 +213,10 @@ export class Viewer extends SceneCore {
   _loop(now) {
     this._raf = requestAnimationFrame(this._loop);
     const frame = this.tick(now);
-    if (frame) this._updateGeometry(frame.projected, frame.edges, frame.indices);
+    if (frame) {
+      this._updateGeometry(frame.projected, frame.edges, frame.indices);
+      if (frame.section) this.sectionLayer.update(frame.section, this.slice);
+    }
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
   }

@@ -38,12 +38,23 @@ def generate(req: GenerateRequest) -> GenerateResponse:
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    halfspaces = None
+    meta = result.meta
+    if result.halfspaces is not None:
+        halfspaces = {
+            "normals": np.asarray(result.halfspaces["normals"]).tolist(),
+            "offsets": np.asarray(result.halfspaces["offsets"]).tolist(),
+            "circumradius": float(result.halfspaces["circumradius"]),
+        }
+        meta = {**meta, "num_facets": len(halfspaces["offsets"])}
+
     return GenerateResponse(
         points=result.points.tolist(),
         edges=result.edges,
         labels=result.labels,
-        meta=result.meta,
+        meta=meta,
         dimension=result.points.shape[1],
+        halfspaces=halfspaces,
     )
 
 
