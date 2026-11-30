@@ -92,7 +92,7 @@ export class Viewer extends SceneCore {
     this.lineObject = new THREE.LineSegments(this.lineGeometry, this.lineMaterial);
     this.scene.add(this.lineObject);
 
-    this.sectionLayer = new SectionLayer(this.scene);
+    this.sectionLayers = []; // one per slice in the stack; created on demand
 
     this.baseColors = null; // Float32Array indexed by original point index, decoupled from the (possibly filtered/compacted) geometry
     this._suspended = false;
@@ -156,8 +156,8 @@ export class Viewer extends SceneCore {
     this._raf = requestAnimationFrame(this._loop);
   }
 
-  setStructure(points, edges, labels, halfspaces = null) {
-    super.setStructure(points, edges, labels, halfspaces);
+  setStructure(points, edges, labels, halfspaces = null, mesh = null) {
+    super.setStructure(points, edges, labels, halfspaces, mesh);
     this._colorFromLabels();
     this._applySliceAppearance();
   }
@@ -175,7 +175,16 @@ export class Viewer extends SceneCore {
     this.pointsObject.visible = ghost > 0.001;
     this.lineMaterial.opacity = 0.45 * ghost;
     this.lineObject.visible = ghost > 0.001;
-    this.sectionLayer.setVisible(slicing);
+    if (!slicing) this._updateSections([]);
+  }
+
+  /** Shows one SectionLayer per section, growing the pool as the stack gets deeper and hiding unused layers. */
+  _updateSections(sections) {
+    while (this.sectionLayers.length < sections.length) this.sectionLayers.push(new SectionLayer(this.scene));
+    this.sectionLayers.forEach((layer, k) => {
+      layer.setVisible(k < sections.length);
+      if (k < sections.length) layer.update(sections[k], this.slice);
+    });
   }
 
   getView() {
@@ -215,7 +224,7 @@ export class Viewer extends SceneCore {
     const frame = this.tick(now);
     if (frame) {
       this._updateGeometry(frame.projected, frame.edges, frame.indices);
-      if (frame.section) this.sectionLayer.update(frame.section, this.slice);
+      this._updateSections(frame.sections);
     }
     this.controls.update();
     this.renderer.render(this.scene, this.camera);

@@ -18,6 +18,8 @@ class GenerateResponse(BaseModel):
     dimension: int
     # Convex polytopes only: {"normals": [[...]], "offsets": [...], "circumradius": float}, see StructureResult.
     halfspaces: dict | None = None
+    # Non-convex objects: {"kind": "surface", "triangles": [[i, j, k], ...]} or {"kind": "curve"}, see StructureResult.
+    mesh: dict | None = None
 
 
 class ProjectRequest(BaseModel):

@@ -79,6 +79,7 @@ export class SectionLayer {
     this._section = section;
     this._key = key;
 
+    this.vertexObject.material.size = section.kind === "points" ? 0.12 : 0.06;
     this.faceMesh.visible = options.fill && !section.empty;
     this.edgeObject.visible = options.edges && !section.empty;
     this.vertexObject.visible = options.vertices && !section.empty;

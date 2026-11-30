@@ -6,14 +6,20 @@ from __future__ import annotations
 
 import numpy as np
 
-from .common import StructureResult, require_float_range, require_int_range, twisted_grid_mesh_edges
+from .common import (
+    StructureResult,
+    require_float_range,
+    require_int_range,
+    twisted_grid_mesh_edges,
+    twisted_grid_mesh_triangles,
+)
 
 
 def generate(dimension: int, params: dict) -> StructureResult:
     # Genuinely needs 4 dimensions to embed without self-intersection.
     require_int_range("dimension", dimension, 4, 4)
-    res_u = require_int_range("resolution_u", params.get("resolution_u", 24), 4, 40)
-    res_v = require_int_range("resolution_v", params.get("resolution_v", 24), 4, 40)
+    res_u = require_int_range("resolution_u", params.get("resolution_u", 24), 4, 80)
+    res_v = require_int_range("resolution_v", params.get("resolution_v", 24), 4, 80)
     scale = require_float_range("scale", params.get("scale", 1.0), 0.1, 5.0)
 
     major, minor = 1.5 * scale, 0.5 * scale
@@ -37,6 +43,7 @@ def generate(dimension: int, params: dict) -> StructureResult:
         points=pts,
         edges=edges,
         labels=labels,
+        mesh={"kind": "surface", "triangles": twisted_grid_mesh_triangles(res_u, res_v)},
         meta={
             "resolution_u": res_u,
             "resolution_v": res_v,

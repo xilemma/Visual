@@ -79,14 +79,14 @@ export class DisplayHost {
 
   // ---- Viewer surface: every mutator updates the local mirror first, then the display ----
 
-  setScene(points, edges, labels, recipe, halfspaces = null) {
-    this.local.setScene(points, edges, labels, recipe, halfspaces);
-    this._mirror("setScene", [points, edges, labels, recipe, halfspaces]);
+  setScene(points, edges, labels, recipe, halfspaces = null, mesh = null) {
+    this.local.setScene(points, edges, labels, recipe, halfspaces, mesh);
+    this._mirror("setScene", [points, edges, labels, recipe, halfspaces, mesh]);
   }
 
-  setStructure(points, edges, labels, halfspaces = null) {
-    this.local.setStructure(points, edges, labels, halfspaces);
-    this._mirror("setStructure", [points, edges, labels, halfspaces]);
+  setStructure(points, edges, labels, halfspaces = null, mesh = null) {
+    this.local.setStructure(points, edges, labels, halfspaces, mesh);
+    this._mirror("setStructure", [points, edges, labels, halfspaces, mesh]);
   }
 
   setSliceOptions(options) {

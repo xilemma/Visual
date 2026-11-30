@@ -25,6 +25,9 @@ class StructureResult:
     # Convex polytopes only: {"normals": (m, n), "offsets": (m,), "circumradius": float} describing
     # {x : normals @ x <= offsets} with unit normals, centered on the origin. Used for exact cross-sections.
     halfspaces: dict | None = None
+    # Surfaces and curves: {"kind": "surface", "triangles": [(i, j, k), ...]} (sliced into curves) or {"kind": "curve"}
+    # (the edge graph itself is sliced, giving points). Used for exact cross-sections of non-convex objects.
+    mesh: dict | None = None
 
 
 def halfspaces_from_normals(normals: np.ndarray, points: np.ndarray) -> dict:
@@ -91,6 +94,31 @@ def grid_mesh_edges(
             elif wrap_v:
                 edges.add((min(a, idx(i, 0)), max(a, idx(i, 0))))
     return sorted(edges)
+
+
+def grid_mesh_triangles(
+    res_u: int, res_v: int, wrap_u: bool = True, wrap_v: bool = True
+) -> list[tuple[int, int, int]]:
+    """Two triangles per cell of a res_u x res_v grid indexed i*res_v+j; wrap_u/wrap_v close the last row/column."""
+    triangles: list[tuple[int, int, int]] = []
+    for i in range(res_u if wrap_u else res_u - 1):
+        for j in range(res_v if wrap_v else res_v - 1):
+            i2, j2 = (i + 1) % res_u, (j + 1) % res_v
+            a, b, c, d = i * res_v + j, i2 * res_v + j, i2 * res_v + j2, i * res_v + j2
+            triangles.extend([(a, b, c), (a, c, d)])
+    return triangles
+
+
+def twisted_grid_mesh_triangles(res_u: int, res_v: int) -> list[tuple[int, int, int]]:
+    """Triangles for the Klein-bottle grid, whose u seam joins (res_u-1, j) to (0, -j mod res_v)."""
+    triangles = grid_mesh_triangles(res_u, res_v, wrap_u=False, wrap_v=True)
+    last = res_u - 1
+    for j in range(res_v):
+        j2 = (j + 1) % res_v
+        a, b = last * res_v + j, last * res_v + j2
+        c, d = (-j2) % res_v, (-j) % res_v  # ring 0 runs the other way across the seam
+        triangles.extend([(a, b, c), (a, c, d)])
+    return triangles
 
 
 def twisted_grid_mesh_edges(res_u: int, res_v: int) -> list[tuple[int, int]]:

@@ -49,7 +49,7 @@ export function viewsEqual(a, b, eps = VIEW_EPSILON) {
 /** Plain-data snapshot of everything a display needs to take over rendering from `viewer`. */
 export function captureViewerState(viewer, legend = null) {
   return {
-    structure: { points: viewer.basePoints, edges: viewer.edges, labels: viewer.labels, halfspaces: viewer.halfspaces },
+    structure: { points: viewer.basePoints, edges: viewer.edges, labels: viewer.labels, halfspaces: viewer.halfspaces, mesh: viewer.mesh },
     slice: viewer.slice,
     recipe: viewer.projectionRecipe,
     rotations: viewer.rotations.map((r) => ({ id: r.id, type: r.type, plane: r.plane, speed: r.speed, angle: r.angle })),
@@ -63,8 +63,8 @@ export function captureViewerState(viewer, legend = null) {
 
 /** Rebuilds a captured state on `viewer` through its normal setters, including exact rotation phases. */
 export function applyViewerState(viewer, state) {
-  const { points, edges, labels, halfspaces } = state.structure;
-  viewer.setStructure(points, edges, labels, halfspaces ?? null);
+  const { points, edges, labels, halfspaces, mesh } = state.structure;
+  viewer.setStructure(points, edges, labels, halfspaces ?? null, mesh ?? null);
   viewer.setProjectionRecipe(state.recipe);
   viewer.setRotations(state.rotations);
   for (const r of state.rotations) viewer.setRotationAngle(r.id, r.angle);

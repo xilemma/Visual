@@ -48,6 +48,11 @@ def generate(req: GenerateRequest) -> GenerateResponse:
         }
         meta = {**meta, "num_facets": len(halfspaces["offsets"])}
 
+    mesh = None
+    if result.mesh is not None:
+        triangles = result.mesh.get("triangles")
+        mesh = {"kind": result.mesh["kind"], "triangles": None if triangles is None else [list(t) for t in triangles]}
+
     return GenerateResponse(
         points=result.points.tolist(),
         edges=result.edges,
@@ -55,6 +60,7 @@ def generate(req: GenerateRequest) -> GenerateResponse:
         meta=meta,
         dimension=result.points.shape[1],
         halfspaces=halfspaces,
+        mesh=mesh,
     )
 
 

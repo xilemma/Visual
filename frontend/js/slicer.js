@@ -64,9 +64,11 @@ export function transformHalfspaces(hs, rotations, offset) {
   return { n, m, a, b, circumradius: radius };
 }
 
-const EMPTY_SECTION = () => ({
-  empty: true, faces: [], vertices: new Float64Array(0), edges: new Uint32Array(0),
-  volume: 0, counts: { vertices: 0, edges: 0, faces: 0 },
+// Every section, solid or curve, has the same shape so one renderer and one readout serve them all. `kind` is "solid"
+// (convex polytope: faces, edges, vertices, volume), "curves" (a surface cut into polylines) or "points" (a curve cut into points).
+const EMPTY_SECTION = (kind = "solid") => ({
+  empty: true, kind, faces: [], vertices: new Float64Array(0), edges: new Uint32Array(0),
+  volume: 0, curves: 0, length: 0, counts: { vertices: 0, edges: 0, faces: 0 },
 });
 
 // Sutherland-Hodgman against one half-space with unit normal (nx,ny,nz): keep points with n.p - d <= tol.
@@ -276,10 +278,109 @@ export function computeSection(T, { axes = [0, 1, 2], offset = [] } = {}) {
   const vertexCount = pool.coords.length / 3;
   return {
     empty: false,
+    kind: "solid",
     faces,
     vertices: Float64Array.from(pool.coords),
     edges: Uint32Array.from(edges),
     volume,
+    curves: 0,
+    length: 0,
     counts: { vertices: vertexCount, edges: edges.length / 2, faces: faces.length },
+  };
+}
+
+/**
+ * Cuts a transformed N-D surface or curve with the hyperplane where the single coordinate outside `axes` is 0.
+ * `points` are the already transformed vertices (rotations and Position applied); `depth` shifts the object along that
+ * coordinate, so a stack of slices is just a list of depths. `mesh.kind` is "surface" (cut every triangle: a segment per
+ * triangle, joined into curves) or "curve" (cut every edge of `edges`: points). A vertex exactly on the hyperplane counts as
+ * on the positive side, which keeps shared vertices consistent between neighbouring triangles.
+ *
+ * Returns the common section shape with `curves` (connected polylines) and `length` (total arc length) filled in.
+ */
+export function sliceMesh(points, mesh, edges, { axes = [0, 1, 2], depth = 0 } = {}) {
+  const kind = mesh?.kind === "curve" ? "points" : "curves";
+  const count = points.length;
+  const n = count ? points[0].length : 0;
+  const hidden = [];
+  for (let d = 0; d < n; d++) if (!axes.includes(d)) hidden.push(d);
+  // Cutting by one hyperplane needs exactly one coordinate to spare; the surfaces here live in 4-D.
+  if (!count || hidden.length !== 1) return EMPTY_SECTION(kind);
+  const h = hidden[0];
+  const s = new Float64Array(count);
+  const above = new Uint8Array(count);
+  for (let i = 0; i < count; i++) {
+    s[i] = points[i][h] + depth;
+    above[i] = s[i] > -1e-12 ? 1 : 0;
+  }
+
+  const pool = new VertexPool(1e-7);
+  const crossings = new Map();
+  const cross = (a, b) => {
+    const key = a < b ? a * count + b : b * count + a;
+    let index = crossings.get(key);
+    if (index === undefined) {
+      const t = Math.min(1, Math.max(0, s[a] / (s[a] - s[b])));
+      const p = points[a];
+      const q = points[b];
+      index = pool.add(
+        p[axes[0]] + t * (q[axes[0]] - p[axes[0]]),
+        p[axes[1]] + t * (q[axes[1]] - p[axes[1]]),
+        p[axes[2]] + t * (q[axes[2]] - p[axes[2]])
+      );
+      crossings.set(key, index);
+    }
+    return index;
+  };
+
+  const segments = [];
+  if (kind === "curves") {
+    for (const [a, b, c] of mesh.triangles || []) {
+      const total = above[a] + above[b] + above[c];
+      if (total === 0 || total === 3) continue;
+      const ends = [];
+      if (above[a] !== above[b]) ends.push(cross(a, b));
+      if (above[b] !== above[c]) ends.push(cross(b, c));
+      if (above[c] !== above[a]) ends.push(cross(c, a));
+      if (ends[0] !== ends[1]) segments.push(ends[0], ends[1]);
+    }
+  } else {
+    for (const [a, b] of edges || []) if (above[a] !== above[b]) cross(a, b);
+  }
+
+  const vertexCount = pool.coords.length / 3;
+  if (!vertexCount) return EMPTY_SECTION(kind);
+
+  // Connected components of the polyline graph, and total arc length.
+  const parent = Array.from({ length: vertexCount }, (_, i) => i);
+  const find = (i) => {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  };
+  const touched = new Set();
+  let length = 0;
+  const c = pool.coords;
+  for (let k = 0; k < segments.length; k += 2) {
+    const p = segments[k];
+    const q = segments[k + 1];
+    parent[find(p)] = find(q);
+    touched.add(p);
+    touched.add(q);
+    length += Math.hypot(c[3 * p] - c[3 * q], c[3 * p + 1] - c[3 * q + 1], c[3 * p + 2] - c[3 * q + 2]);
+  }
+  const curves = new Set([...touched].map(find)).size;
+  return {
+    empty: false,
+    kind,
+    faces: [],
+    vertices: Float64Array.from(pool.coords),
+    edges: Uint32Array.from(segments),
+    volume: 0,
+    curves,
+    length,
+    counts: { vertices: vertexCount, edges: segments.length / 2, faces: 0 },
   };
 }

@@ -6,14 +6,14 @@ from __future__ import annotations
 
 import numpy as np
 
-from .common import StructureResult, grid_mesh_edges, require_float_range, require_int_range
+from .common import StructureResult, grid_mesh_edges, grid_mesh_triangles, require_float_range, require_int_range
 
 
 def generate(dimension: int, params: dict) -> StructureResult:
     # Two independent circles, each in its own pair of axes -- inherently a 4-D construct.
     require_int_range("dimension", dimension, 4, 4)
-    res_u = require_int_range("resolution_u", params.get("resolution_u", 24), 4, 40)
-    res_v = require_int_range("resolution_v", params.get("resolution_v", 24), 4, 40)
+    res_u = require_int_range("resolution_u", params.get("resolution_u", 24), 4, 80)
+    res_v = require_int_range("resolution_v", params.get("resolution_v", 24), 4, 80)
     radius = require_float_range("radius", params.get("radius", 1.0), 0.1, 10.0)
 
     u = np.linspace(0, 2 * np.pi, res_u, endpoint=False)
@@ -34,5 +34,6 @@ def generate(dimension: int, params: dict) -> StructureResult:
         points=pts,
         edges=edges,
         labels=labels,
+        mesh={"kind": "surface", "triangles": grid_mesh_triangles(res_u, res_v)},
         meta={"resolution_u": res_u, "resolution_v": res_v, "radius": radius, "num_points": pts.shape[0]},
     )

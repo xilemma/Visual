@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { SceneCore, computeFrame } from "../../frontend/js/scene-core.js";
-import { computeSection, flattenHalfspaces, transformHalfspaces } from "../../frontend/js/slicer.js";
+import { computeSection, flattenHalfspaces, sliceMesh, transformHalfspaces } from "../../frontend/js/slicer.js";
 import { EDGES, LEGEND, POINTS, attached, driveDisplay, driveLocal, makeRig, seed } from "./helpers.mjs";
 
 // ---- Polytopes built in-test, so these checks need no backend ----
@@ -172,7 +172,7 @@ test("tick reports section statistics to the listener", () => {
   scene.tick(0);
   assert.equal(seen.length, 1);
   assert.deepEqual({ ...seen[0], volume: Math.round(seen[0].volume) }, {
-    enabled: true, available: true, empty: false, faces: 6, edges: 12, vertices: 8, volume: 8,
+    enabled: true, available: true, empty: false, kind: "solid", curves: 0, length: 0, faces: 6, edges: 12, vertices: 8, volume: 8,
   });
 });
 
@@ -209,4 +209,140 @@ test("a detached display computes the section and the controller hears its stati
   assert.ok(heard.length > 0);
   assert.equal(heard.at(-1).available, true);
   assert.equal(heard.at(-1).enabled, true);
+});
+
+// ---- Surfaces and curves ----
+
+/** Clifford torus on the sphere of radius r in R^4: (cos u, sin u, cos v, sin v) r / sqrt 2, as a closed triangle grid. */
+function cliffordTorus(res, r = 1) {
+  const points = [];
+  for (let i = 0; i < res; i++) {
+    for (let j = 0; j < res; j++) {
+      const u = (2 * Math.PI * i) / res, v = (2 * Math.PI * j) / res;
+      points.push([Math.cos(u), Math.sin(u), Math.cos(v), Math.sin(v)].map((x) => (x * r) / Math.SQRT2));
+    }
+  }
+  const triangles = [];
+  for (let i = 0; i < res; i++) {
+    for (let j = 0; j < res; j++) {
+      const a = i * res + j, b = ((i + 1) % res) * res + j, c = ((i + 1) % res) * res + ((j + 1) % res), d = i * res + ((j + 1) % res);
+      triangles.push([a, b, c], [a, c, d]);
+    }
+  }
+  return { points, mesh: { kind: "surface", triangles } };
+}
+
+const rotatedPoints = (points, rotations) => {
+  let out = points.map((p) => p.slice());
+  for (const { plane: [i, j], angle } of rotations) {
+    out = out.map((p) => {
+      const q = p.slice();
+      q[i] = p[i] * Math.cos(angle) - p[j] * Math.sin(angle);
+      q[j] = p[i] * Math.sin(angle) + p[j] * Math.cos(angle);
+      return q;
+    });
+  }
+  return out;
+};
+
+test("the hyperplane through the centre cuts a Clifford torus in two circles", () => {
+  const { points, mesh } = cliffordTorus(48);
+  const section = sliceMesh(points, mesh, []);
+  assert.equal(section.kind, "curves");
+  assert.equal(section.curves, 2);
+  // Each circle has radius 1/sqrt(2); the piecewise-linear polygon is slightly shorter than the true circle.
+  const exact = 2 * (2 * Math.PI) / Math.SQRT2;
+  assert.ok(section.length < exact && section.length > 0.99 * exact, `${section.length} vs ${exact}`);
+  // Every section point lies on one of the two circles, in the plane of axes 1-2 at x3 = +-r/sqrt2.
+  for (let k = 0; k < section.counts.vertices; k++) {
+    const [x, y, z] = section.vertices.slice(3 * k, 3 * k + 3);
+    assert.ok(Math.abs(Math.hypot(x, y) - 1 / Math.SQRT2) < 5e-3);
+    assert.ok(Math.abs(Math.abs(z) - 1 / Math.SQRT2) < 1e-9);
+  }
+});
+
+test("a torus symmetry (rotating the second circle's plane) cannot change its section, while depth can empty it", () => {
+  const { points, mesh } = cliffordTorus(48);
+  const spun = sliceMesh(rotatedPoints(points, [{ plane: [2, 3], angle: 0.7 }]), mesh, []);
+  assert.equal(spun.curves, 2);
+  close(spun.length, sliceMesh(points, mesh, []).length, 1e-9);
+  // Moving the object in w past the torus's extent (r/sqrt2 = 0.707) leaves nothing.
+  assert.equal(sliceMesh(points, mesh, [], { depth: 0.6 }).empty, false);
+  assert.equal(sliceMesh(points, mesh, [], { depth: 0.8 }).empty, true);
+});
+
+test("a stack of slices of the flat torus: equal circles that slide toward each other and merge at the tangent depth", () => {
+  const { points, mesh } = cliffordTorus(48);
+  const sections = [0, 0.3, 0.6].map((depth) => sliceMesh(points, mesh, [], { depth }));
+  const separation = (section) => {
+    const zs = Array.from({ length: section.counts.vertices }, (_, k) => Math.abs(section.vertices[3 * k + 2]));
+    return Math.max(...zs);
+  };
+  // The torus is flat, so every slice has the same two circles (same length) ...
+  close(sections[0].length, sections[1].length, 1e-9);
+  close(sections[1].length, sections[2].length, 1e-9);
+  // ... but they sit at x3 = +-sqrt(1/2 - depth^2), approaching each other as the depth grows.
+  close(separation(sections[0]), Math.sqrt(0.5), 1e-9);
+  close(separation(sections[1]), Math.sqrt(0.5 - 0.09), 1e-2);
+  assert.ok(separation(sections[2]) < separation(sections[1]));
+});
+
+test("a Hopf-style circle meets the hyperplane in two points", () => {
+  const ring = Array.from({ length: 32 }, (_, k) => {
+    const t = (2 * Math.PI * k) / 32;
+    return [Math.cos(t) * 0.8, Math.sin(t) * 0.8, 0.5 * Math.cos(t + 0.3), 0.5 * Math.sin(t + 0.3)];
+  });
+  const edges = ring.map((_, k) => [k, (k + 1) % ring.length]);
+  const section = sliceMesh(ring, { kind: "curve" }, edges);
+  assert.equal(section.kind, "points");
+  assert.equal(section.counts.vertices, 2);
+  assert.equal(section.counts.edges, 0);
+});
+
+test("a surface needs exactly one hidden coordinate", () => {
+  const { points, mesh } = cliffordTorus(12);
+  assert.equal(sliceMesh(points, mesh, [], { axes: [0, 1, 2, 3] }).empty, true);
+  assert.equal(sliceMesh(points, mesh, [], { axes: [0, 1] }).empty, true);
+});
+
+test("scene sections follow slice.depths and cut surfaces through their transformed vertices", () => {
+  const { points, mesh } = cliffordTorus(24);
+  const scene = new SceneCore();
+  scene.setStructure(points, [], null, null, mesh);
+  scene.setProjectionRecipe({ kind: "matrix", matrix: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]], mean: null });
+  scene.setOffset([0, 0, 0, 0]);
+  assert.equal(scene.sliceAvailable, true);
+  scene.setSliceOptions({ enabled: true, depths: [-0.3, 0, 0.3] });
+  const frame = computeFrame(scene);
+  assert.equal(frame.sections.length, 3);
+  assert.equal(frame.section, frame.sections[0]);
+  assert.deepEqual(frame.sections.map((s) => s.depth), [-0.3, 0, 0.3]);
+  assert.ok(frame.sections.every((s) => s.curves === 2));
+});
+
+test("convex solids honour slice depths too, equivalently to moving Position", () => {
+  const scene = tesseractScene();
+  scene.setSliceOptions({ enabled: true, depths: [0, 0.4] });
+  const [flat, shifted] = computeFrame(scene).sections;
+  assert.equal(flat.counts.faces, 6);
+  assert.equal(shifted.counts.faces, 6);
+  const moved = tesseractScene();
+  moved.setOffset([0, 0, 0, 0.4]);
+  moved.setSliceOptions({ enabled: true });
+  close(computeFrame(moved).section.volume, shifted.volume);
+  scene.setSliceOptions({ depths: [0, 1.5] });
+  assert.equal(computeFrame(scene).sections[1].empty, true);
+});
+
+test("detached displays receive the mesh with the structure", () => {
+  const rig = makeRig();
+  seed(rig.host);
+  const { points, mesh } = cliffordTorus(8);
+  rig.host.setStructure(points, [], null, null, mesh);
+  rig.host.setSliceOptions({ enabled: true });
+  driveLocal(rig, 100);
+  rig.endpoint.start();
+  rig.bus.flush();
+  assert.deepEqual(rig.remote.mesh, mesh);
+  assert.equal(rig.remote.sliceAvailable, true);
 });

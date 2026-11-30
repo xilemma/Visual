@@ -1,5 +1,5 @@
 import { applyRotations, translate, windowFilter, applyProjection } from "./mathnd.js";
-import { computeSection, flattenHalfspaces, transformHalfspaces } from "./slicer.js";
+import { computeSection, flattenHalfspaces, sliceMesh, transformHalfspaces } from "./slicer.js";
 
 // Clamp dt so a backgrounded/throttled tab can't produce one huge angle jump on return.
 export const MAX_DT_SECONDS = 0.25;
@@ -18,22 +18,39 @@ export const DEFAULT_SLICE = Object.freeze({
   vertices: true,
   colorBy: "lean", // lean | facet | flat
   axes: [0, 1, 2], // the coordinate axes spanning the slice; every other coordinate is 0 (Position moves the object through it)
+  depths: [0], // extra shifts of the object along the first depth axis; one section is drawn per entry (a stack of parallel slices)
 });
 
-/** Exact cross-section of the current structure, or null when slicing is off or the structure has no facet data. Cached while nothing it depends on changes. */
-export function computeSceneSection(scene) {
-  if (!scene.slice.enabled || !scene._halfspaces) return null;
+/**
+ * One exact section per entry of `slice.depths` (empty when slicing is off or the structure cannot be cut). Convex polytopes
+ * are cut through their half-spaces; surfaces and curves through their transformed vertices (`moved`). Cached while nothing
+ * the sections depend on changes.
+ */
+export function computeSceneSections(scene, moved) {
+  if (!scene.slice.enabled || !scene.sliceAvailable) return [];
   const signature = [
-    scene._halfspacesVersion,
+    scene._structureVersion,
     scene.slice.axes.join(),
+    scene.slice.depths.join(),
     scene.offset.join(),
     scene.rotations.map((r) => `${r.plane.join(":")}@${r.angle}`).join(),
   ].join("|");
-  if (scene._sectionCache?.signature === signature) return scene._sectionCache.section;
-  const transformed = transformHalfspaces(scene._halfspaces, scene.rotations, scene.offset);
-  const section = computeSection(transformed, { axes: scene.slice.axes, offset: scene.offset });
-  scene._sectionCache = { signature, section };
-  return section;
+  if (scene._sectionCache?.signature === signature) return scene._sectionCache.sections;
+  const { axes, depths } = scene.slice;
+  const depthAxis = scene.offset.findIndex((_, d) => !axes.includes(d));
+  const sections = depths.map((depth) => {
+    let section;
+    if (scene._halfspaces) {
+      const offset = scene.offset.slice();
+      if (depthAxis >= 0) offset[depthAxis] += depth;
+      section = computeSection(transformHalfspaces(scene._halfspaces, scene.rotations, offset), { axes, offset });
+    } else {
+      section = sliceMesh(moved, scene.mesh, scene.edges, { axes, depth });
+    }
+    return { ...section, depth };
+  });
+  scene._sectionCache = { signature, sections };
+  return sections;
 }
 
 /** The per-frame pipeline: rotations -> translation -> focus window -> projection -> renderable points. Null until a structure and recipe exist. */
@@ -59,12 +76,14 @@ export function computeFrame(scene) {
   for (const [a, b] of edges) {
     if (remap[a] !== -1 && remap[b] !== -1) keptEdges.push([remap[a], remap[b]]);
   }
+  const sections = computeSceneSections(scene, moved);
   // Even an empty frame must reach Viewer so a pole/window crossing clears
   // the previous geometry. The next tick recomputes from the unchanged base.
   return {
     points: keptPoints, edges: keptEdges, indices: keptIndices, projected: keptProjected,
     windowPointCount: points.length,
-    section: computeSceneSection(scene),
+    sections,
+    section: sections[0] ?? null,
   };
 }
 
@@ -76,7 +95,8 @@ export class SceneCore {
     this.labels = null;
     this.halfspaces = null; // plain {normals, offsets, circumradius} for convex polytopes; null otherwise
     this._halfspaces = null; // the same, flattened for the slicer
-    this._halfspacesVersion = 0;
+    this.mesh = null; // plain {kind: "surface", triangles} or {kind: "curve"} for objects cut through their vertices; null otherwise
+    this._structureVersion = 0;
     this._sectionCache = null;
     this.slice = { ...DEFAULT_SLICE };
     this._sectionStateListener = null;
@@ -95,13 +115,14 @@ export class SceneCore {
     this._lastProjected = [];
   }
 
-  setStructure(points, edges, labels, halfspaces = null) {
+  setStructure(points, edges, labels, halfspaces = null, mesh = null) {
     this.basePoints = points;
     this.edges = edges || [];
     this.labels = labels || null;
     this.halfspaces = halfspaces || null;
     this._halfspaces = flattenHalfspaces(halfspaces);
-    this._halfspacesVersion += 1;
+    this.mesh = mesh || null;
+    this._structureVersion += 1;
     this.resetRotations();
   }
 
@@ -110,20 +131,20 @@ export class SceneCore {
     this.slice = { ...this.slice, ...options };
   }
 
-  /** True when the current structure carries facet data, i.e. can be cut exactly. */
+  /** True when the current structure can be cut exactly: it carries facet data or a surface/curve mesh. */
   get sliceAvailable() {
-    return this._halfspaces !== null;
+    return this._halfspaces !== null || this.mesh !== null;
   }
 
   /** Replaces points and their matching projection in one render boundary, resetting Position and retaining only valid transform targets. */
-  setScene(points, edges, labels, recipe, halfspaces = null) {
+  setScene(points, edges, labels, recipe, halfspaces = null, mesh = null) {
     const dimension = points[0]?.length ?? 0;
     this.rotations = this.rotations.filter((rotation) =>
       rotation.plane.every((axis) => Number.isInteger(axis) && axis >= 0 && axis < dimension)
     ).slice(0, dimension);
     this.setOffset(Array(dimension).fill(0));
     // Dynamic dispatch keeps Viewer's per-point colors synchronized with the new structure.
-    this.setStructure(points, edges, labels, halfspaces);
+    this.setStructure(points, edges, labels, halfspaces, mesh);
     this.setProjectionRecipe(recipe);
   }
 
@@ -166,7 +187,7 @@ export class SceneCore {
     this._transformStateListener = listener;
   }
 
-  /** Subscribe to live section statistics (emitted at most 10 times/second): { enabled, available, empty, faces, edges, vertices, volume }. */
+  /** Subscribe to live section statistics (emitted at most 10 times/second): { enabled, available, empty, kind, faces, edges, vertices, volume, curves, length } for the first section. */
   setSectionStateListener(listener) {
     this._sectionStateListener = listener;
   }
@@ -221,6 +242,9 @@ export class SceneCore {
         enabled: this.slice.enabled,
         available: this.sliceAvailable,
         empty: !section || section.empty,
+        kind: section?.kind ?? "solid",
+        curves: section?.curves ?? 0,
+        length: section?.length ?? 0,
         faces: section?.counts.faces ?? 0,
         edges: section?.counts.edges ?? 0,
         vertices: section?.counts.vertices ?? 0,

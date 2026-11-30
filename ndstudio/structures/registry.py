@@ -113,8 +113,8 @@ STRUCTURES: dict[str, dict[str, Any]] = {
         "generator": clifford_torus.generate,
         "params": {
             "dimension": {"type": "choice", "default": 4, "options": [4]},
-            "resolution_u": {"type": "int", "default": 24, "min": 4, "max": 40},
-            "resolution_v": {"type": "int", "default": 24, "min": 4, "max": 40},
+            "resolution_u": {"type": "int", "default": 24, "min": 4, "max": 80},
+            "resolution_v": {"type": "int", "default": 24, "min": 4, "max": 80},
             "radius": {"type": "float", "default": 1.0, "min": 0.1, "max": 10},
         },
     },
@@ -123,8 +123,8 @@ STRUCTURES: dict[str, dict[str, Any]] = {
         "generator": klein_bottle.generate,
         "params": {
             "dimension": {"type": "choice", "default": 4, "options": [4]},
-            "resolution_u": {"type": "int", "default": 24, "min": 4, "max": 40},
-            "resolution_v": {"type": "int", "default": 24, "min": 4, "max": 40},
+            "resolution_u": {"type": "int", "default": 24, "min": 4, "max": 80},
+            "resolution_v": {"type": "int", "default": 24, "min": 4, "max": 80},
             "scale": {"type": "float", "default": 1.0, "min": 0.1, "max": 5},
         },
     },

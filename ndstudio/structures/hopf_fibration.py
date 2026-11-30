@@ -87,6 +87,7 @@ def generate(dimension: int, params: dict) -> StructureResult:
         points=pts,
         edges=edges,
         labels=labels,
+        mesh={"kind": "curve"},  # each fiber is a closed curve: a hyperplane meets it in points
         meta={
             "num_fibers": num_fibers,
             "points_per_fiber": points_per_fiber,

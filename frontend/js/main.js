@@ -252,9 +252,16 @@ function applySliceState() {
 
 function renderSliceReadout(stats) {
   if (!stats || !stats.enabled || !stats.available) return;
-  els.sliceReadout.textContent = stats.empty
-    ? "Empty: the slice misses the object. Adjust the depth Position axes or the transforms."
-    : `${stats.faces} faces · ${stats.edges} edges · ${stats.vertices} vertices · volume ${stats.volume.toFixed(4)}`;
+  if (stats.empty) {
+    els.sliceReadout.textContent = "Empty: the slice misses the object. Adjust the depth Position axes or the transforms.";
+  } else if (stats.kind === "curves") {
+    const noun = stats.curves === 1 ? "curve" : "curves";
+    els.sliceReadout.textContent = `${stats.curves} ${noun} \u00b7 ${stats.edges} segments \u00b7 length ${stats.length.toFixed(4)}`;
+  } else if (stats.kind === "points") {
+    els.sliceReadout.textContent = `${stats.vertices} points where the curves cross the slice`;
+  } else {
+    els.sliceReadout.textContent = `${stats.faces} faces \u00b7 ${stats.edges} edges \u00b7 ${stats.vertices} vertices \u00b7 volume ${stats.volume.toFixed(4)}`;
+  }
 }
 
 /** Pushes enabled/radius to the Viewer and syncs the slider/number disabled state + readout. */
@@ -762,7 +769,7 @@ async function applyConfiguration(rawConfiguration, requestId = ++sceneRequestId
 
     currentDimension = generated.dimension;
     els.dimensionBadge.textContent = String(currentDimension);
-    viewer.setScene(generated.points, generated.edges, generated.labels, recipe, generated.halfspaces ?? null);
+    viewer.setScene(generated.points, generated.edges, generated.labels, recipe, generated.halfspaces ?? null, generated.mesh ?? null);
     renderMeta({ points: generated.points.length, ...generated.meta });
     rotationPanel.setDimension(currentDimension);
     positionPanel.setDimension(currentDimension);
@@ -836,7 +843,7 @@ async function handleGenerate() {
     // Keep the previous scene intact until its replacement points and projection are both ready.
     currentDimension = result.dimension;
     els.dimensionBadge.textContent = String(currentDimension);
-    viewer.setScene(result.points, result.edges, result.labels, recipe, result.halfspaces ?? null);
+    viewer.setScene(result.points, result.edges, result.labels, recipe, result.halfspaces ?? null, result.mesh ?? null);
     renderMeta({ points: result.points.length, ...result.meta });
     rotationPanel.setDimension(currentDimension);
     positionPanel.setDimension(currentDimension);

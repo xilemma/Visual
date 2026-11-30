@@ -106,12 +106,12 @@
         <button id="reset-position-btn" data-tooltip="Snaps every Position axis back to 0. N-D transform angles and phases are unchanged.">Reset position</button>
       </div>
 
-      <h2 data-tooltip="Instead of flattening the structure into a shadow, cut it with the 3-D slice spanned by the first three axes and draw the exact solid that is left. Position moves the object through the slice; N-D transforms turn it. Available for convex polytopes (hypercube, cross-polytope, simplex, 24-, 120- and 600-cell).">Exact cross-section</h2>
+      <h2 data-tooltip="Instead of flattening the structure into a shadow, cut it with the 3-D slice spanned by the first three axes and draw the exact solid that is left. Position moves the object through the slice; N-D transforms turn it. Convex polytopes (hypercube, cross-polytope, simplex, 24-, 120- and 600-cell) give a solid; the Clifford torus and Klein bottle give curves; Hopf fibers give points.">Exact cross-section</h2>
       <div class="field">
         <label for="slice-enabled-checkbox" data-tooltip="Draws the exact 3-D cross-section of the polytope: every face is a true piece of one of its N-D facets, with true lengths and angles (unlike a projection).">Show cross-section</label>
         <input type="checkbox" id="slice-enabled-checkbox" disabled data-tooltip="Draws the exact 3-D cross-section of the polytope: every face is a true piece of one of its N-D facets, with true lengths and angles (unlike a projection)." />
       </div>
-      <div id="slice-unavailable" class="hint-text" hidden>This structure has no facet data, so it cannot be cut. Choose a convex polytope (hypercube, cross-polytope, simplex, 24-, 120- or 600-cell).</div>
+      <div id="slice-unavailable" class="hint-text" hidden>This structure cannot be cut exactly. Choose a convex polytope (hypercube, cross-polytope, simplex, 24-, 120- or 600-cell), the Clifford torus, Klein bottle or Hopf fibration.</div>
       <div class="field">
         <label for="slice-fill-checkbox" data-tooltip="Translucent faces. Overlapping faces add up, so denser glass means more surface along your line of sight.">Faces</label>
         <input type="checkbox" id="slice-fill-checkbox" checked data-tooltip="Translucent faces. Overlapping faces add up, so denser glass means more surface along your line of sight." />
