@@ -15,6 +15,8 @@ const EPS = 1e-9;
 const MIN_SCALE_FACTOR = 1e-4;
 const VERTEX_TOLERANCE = 1e-7;
 const PLANE_TOLERANCE = 1e-8;
+// Planes whose unit normals have a larger dot product than this are clipped first (see computeSection).
+const NEIGHBOUR_DOT = 0.3;
 
 /** Plain {normals: number[][], offsets: number[], circumradius} -> flat typed arrays; null for missing/invalid input. */
 export function flattenHalfspaces(raw) {
@@ -203,8 +205,28 @@ export function computeSection(T, { axes = [0, 1, 2], offset = [] } = {}) {
       bufA[3 * q + 2] = fz + S * (u * e1z + v * e2z);
     }
     let count = 4;
+    // Clip against planes facing roughly the same way first: they are the face's neighbours and shrink the polygon to
+    // nearly its final size. The rest are then rejected cheaply whenever the whole (shrunken) polygon already lies inside.
     for (const j of active) {
-      if (j === k) continue;
+      if (j === k || nx * ux[j] + ny * uy[j] + nz * uz[j] <= NEIGHBOUR_DOT) continue;
+      count = clipPolygon(bufA, count, bufB, ux[j], uy[j], uz[j], dist[j], EPS);
+      [bufA, bufB] = [bufB, bufA];
+      if (count < 3) break;
+    }
+    if (count < 3) continue;
+    let gx = 0, gy = 0, gz = 0;
+    for (let q = 0; q < count; q++) {
+      gx += bufA[3 * q]; gy += bufA[3 * q + 1]; gz += bufA[3 * q + 2];
+    }
+    gx /= count; gy /= count; gz /= count;
+    let reach = 0;
+    for (let q = 0; q < count; q++) {
+      reach = Math.max(reach, Math.hypot(bufA[3 * q] - gx, bufA[3 * q + 1] - gy, bufA[3 * q + 2] - gz));
+    }
+    for (const j of active) {
+      if (j === k || nx * ux[j] + ny * uy[j] + nz * uz[j] > NEIGHBOUR_DOT) continue;
+      // The polygon only shrinks from here, so the ball around its current centre stays a valid bound.
+      if (ux[j] * gx + uy[j] * gy + uz[j] * gz - dist[j] + reach <= EPS) continue;
       count = clipPolygon(bufA, count, bufB, ux[j], uy[j], uz[j], dist[j], EPS);
       [bufA, bufB] = [bufB, bufA];
       if (count < 3) break;

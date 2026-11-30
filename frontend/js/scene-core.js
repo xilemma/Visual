@@ -18,8 +18,19 @@ export const DEFAULT_SLICE = Object.freeze({
   vertices: true,
   colorBy: "lean", // lean | facet | flat
   axes: [0, 1, 2], // the coordinate axes spanning the slice; every other coordinate is 0 (Position moves the object through it)
-  depths: [0], // extra shifts of the object along the first depth axis; one section is drawn per entry (a stack of parallel slices)
+  count: 1, // slices in the stack
+  spacing: 0.25, // distance between neighbouring slices along the first depth axis
+  depths: [0], // derived from count and spacing: shifts of the object along that axis, one section drawn per entry
+  layout: "overlay", // overlay | spread (each slice moved apart along X so they can be compared side by side)
+  gap: 3, // distance between slices when spread
+  depthColor: false, // tint each slice by its depth instead of by face
 });
+
+/** Depths of `count` slices `spacing` apart, centred on 0 (Position sets where the whole stack sits). */
+export function stackDepths(count, spacing) {
+  const n = Math.max(1, Math.round(count));
+  return Array.from({ length: n }, (_, k) => (k - (n - 1) / 2) * spacing);
+}
 
 /**
  * One exact section per entry of `slice.depths` (empty when slicing is off or the structure cannot be cut). Convex polytopes
@@ -126,9 +137,12 @@ export class SceneCore {
     this.resetRotations();
   }
 
-  /** Merges in slice display options (enabled, ghost, fill, edges, vertices, colorBy, axes). */
+  /** Merges in slice options (enabled, ghost, fill, edges, vertices, colorBy, axes, count, spacing, layout, gap, depthColor). */
   setSliceOptions(options) {
-    this.slice = { ...this.slice, ...options };
+    const next = { ...this.slice, ...options };
+    // count/spacing define the stack; an explicit `depths` (e.g. from tests or a mirrored state) wins.
+    if (!("depths" in options) && ("count" in options || "spacing" in options)) next.depths = stackDepths(next.count, next.spacing);
+    this.slice = next;
   }
 
   /** True when the current structure can be cut exactly: it carries facet data or a surface/curve mesh. */

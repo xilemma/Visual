@@ -2,7 +2,7 @@ import { api } from "./api.js";
 import { Viewer } from "./viewer.js";
 import { DisplayHost } from "./display-host.js";
 import { CHANNEL_NAME, loadDisplayPrefs, popupFeatures } from "./display-protocol.js";
-import { buildForm, readForm, writeForm, RotationPanel, PositionPanel } from "./controls.js";
+import { buildForm, readForm, writeForm, bindSliderPair, RotationPanel, PositionPanel } from "./controls.js";
 import { initTooltips } from "./tooltip.js";
 import { initLayout } from "./layout.js";
 import {
@@ -48,6 +48,14 @@ const els = {
   sliceVertices: document.getElementById("slice-vertices-checkbox"),
   sliceColor: document.getElementById("slice-color-select"),
   sliceGhost: document.getElementById("slice-ghost-slider"),
+  sliceCountSlider: document.getElementById("slice-count-slider"),
+  sliceCountNumber: document.getElementById("slice-count-number"),
+  sliceSpacingSlider: document.getElementById("slice-spacing-slider"),
+  sliceSpacingNumber: document.getElementById("slice-spacing-number"),
+  sliceLayout: document.getElementById("slice-layout-select"),
+  sliceGapSlider: document.getElementById("slice-gap-slider"),
+  sliceGapNumber: document.getElementById("slice-gap-number"),
+  sliceDepthColor: document.getElementById("slice-depth-color-checkbox"),
   sliceUnavailable: document.getElementById("slice-unavailable"),
   sliceReadout: document.getElementById("slice-readout"),
 
@@ -214,6 +222,13 @@ function handleDetachClick() {
   if (!result.ok) els.manualDisplayLink.hidden = false;
 }
 
+// Slider + number pairs for the slice stack; their values are read back by readSliceControls().
+const sliceStack = {
+  count: bindSliderPair(els.sliceCountSlider, els.sliceCountNumber, { min: 1, max: 24, reset: 1, format: (v) => String(Math.round(v)), onChange: () => applySliceState() }),
+  spacing: bindSliderPair(els.sliceSpacingSlider, els.sliceSpacingNumber, { min: 0.01, max: 2, reset: 0.25, format: (v) => v.toFixed(2), onChange: () => applySliceState() }),
+  gap: bindSliderPair(els.sliceGapSlider, els.sliceGapNumber, { min: 0.5, max: 10, reset: 3, format: (v) => v.toFixed(1), onChange: () => applySliceState() }),
+};
+
 const SLICE_AXES = 3; // the section is cut by the subspace of the first three axes; every further axis is slice depth
 
 function readSliceControls() {
@@ -224,6 +239,11 @@ function readSliceControls() {
     edges: els.sliceEdges.checked,
     vertices: els.sliceVertices.checked,
     colorBy: els.sliceColor.value,
+    count: sliceStack.count.get(),
+    spacing: sliceStack.spacing.get(),
+    layout: els.sliceLayout.value,
+    gap: sliceStack.gap.get(),
+    depthColor: els.sliceDepthColor.checked,
   };
 }
 
@@ -234,6 +254,11 @@ function writeSliceControls(slice) {
   els.sliceEdges.checked = slice.edges;
   els.sliceVertices.checked = slice.vertices;
   els.sliceColor.value = slice.colorBy;
+  sliceStack.count.set(slice.count);
+  sliceStack.spacing.set(slice.spacing);
+  els.sliceLayout.value = slice.layout;
+  sliceStack.gap.set(slice.gap);
+  els.sliceDepthColor.checked = slice.depthColor;
 }
 
 /** Pushes the cross-section controls to the Viewer; a structure without facet data cannot be cut, so the toggle is forced off. */
@@ -243,6 +268,7 @@ function applySliceState() {
   els.sliceUnavailable.hidden = available;
   if (!available) els.sliceEnabled.checked = false;
   const options = readSliceControls();
+  els.sliceGapSlider.disabled = els.sliceGapNumber.disabled = options.layout !== "spread";
   viewer.setSliceOptions(options);
   positionPanel.setDepthAxes(
     options.enabled ? Array.from({ length: Math.max(0, currentDimension - SLICE_AXES) }, (_, i) => SLICE_AXES + i) : []
@@ -954,7 +980,7 @@ async function init() {
     applyWindowState();
     scheduleSessionSave();
   });
-  for (const control of [els.sliceEnabled, els.sliceFill, els.sliceEdges, els.sliceVertices, els.sliceColor]) {
+  for (const control of [els.sliceEnabled, els.sliceFill, els.sliceEdges, els.sliceVertices, els.sliceColor, els.sliceLayout, els.sliceDepthColor]) {
     control.addEventListener("change", applySliceState);
   }
   els.sliceGhost.addEventListener("input", applySliceState);

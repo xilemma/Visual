@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { SceneCore } from "./scene-core.js";
-import { SectionLayer } from "./section-layer.js";
+import { SectionLayer, depthRamp } from "./section-layer.js";
 
 const PALETTE = [
   [0.36, 0.64, 0.98],
@@ -181,9 +181,17 @@ export class Viewer extends SceneCore {
   /** Shows one SectionLayer per section, growing the pool as the stack gets deeper and hiding unused layers. */
   _updateSections(sections) {
     while (this.sectionLayers.length < sections.length) this.sectionLayers.push(new SectionLayer(this.scene));
+    const count = sections.length;
+    const { depthColor, layout, gap } = this.slice;
     this.sectionLayers.forEach((layer, k) => {
-      layer.setVisible(k < sections.length);
-      if (k < sections.length) layer.update(sections[k], this.slice);
+      layer.setVisible(k < count);
+      if (k >= count) return;
+      layer.update(sections[k], this.slice, {
+        tint: depthColor ? depthRamp(count > 1 ? k / (count - 1) : 0.5) : null,
+        // Many overlapping translucent slices would saturate; share the opacity budget between them.
+        opacity: Math.max(0.05, 0.42 / Math.sqrt(count)),
+        shiftX: layout === "spread" ? (k - (count - 1) / 2) * gap : 0,
+      });
     });
   }
 

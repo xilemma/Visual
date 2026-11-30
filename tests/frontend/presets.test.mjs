@@ -41,7 +41,10 @@ const saved = () => ({
   ],
   position: [0, 0, 0, 0, 0],
   window: { enabled: true, radius: 3 },
-  slice: { enabled: true, ghost: 0.5, fill: true, edges: false, vertices: true, colorBy: "facet" },
+  slice: {
+    enabled: true, ghost: 0.5, fill: true, edges: false, vertices: true, colorBy: "facet",
+    count: 5, spacing: 0.4, layout: "spread", gap: 2.5, depthColor: true,
+  },
   view: { position: [2.6, 2, 3.4], target: [0, 0, 0] },
   paused: true,
 });
@@ -71,7 +74,19 @@ test("configurations saved before the focus window existed default to window off
 test("configurations saved before exact cross-sections existed default to the section off", () => {
   const legacy = saved();
   delete legacy.slice;
-  assert.deepEqual(validate(legacy).slice, { enabled: false, ghost: 0.3, fill: true, edges: true, vertices: true, colorBy: "lean" });
+  assert.deepEqual(validate(legacy).slice, {
+    enabled: false, ghost: 0.3, fill: true, edges: true, vertices: true, colorBy: "lean",
+    count: 1, spacing: 0.25, layout: "overlay", gap: 3, depthColor: false,
+  });
+});
+
+test("cross-sections saved before slice stacks existed load as a single overlaid slice", () => {
+  const legacy = saved();
+  for (const key of ["count", "spacing", "layout", "gap", "depthColor"]) delete legacy.slice[key];
+  assert.deepEqual(validate(legacy).slice, {
+    enabled: true, ghost: 0.5, fill: true, edges: false, vertices: true, colorBy: "facet",
+    count: 1, spacing: 0.25, layout: "overlay", gap: 3, depthColor: false,
+  });
 });
 
 test("a missing camera view stays null and an absent paused flag is false", () => {
@@ -98,6 +113,12 @@ test("invalid configurations are still rejected", () => {
   bad((raw) => { raw.view.position = [1, 2]; });
   bad((raw) => { raw.slice.ghost = 2; });
   bad((raw) => { raw.slice.colorBy = "rainbow"; });
+  bad((raw) => { raw.slice.count = 0; });
+  bad((raw) => { raw.slice.count = 25; });
+  bad((raw) => { raw.slice.count = 2.5; });
+  bad((raw) => { raw.slice.spacing = 0; });
+  bad((raw) => { raw.slice.gap = 50; });
+  bad((raw) => { raw.slice.layout = "diagonal"; });
 });
 
 test("PresetStore round-trips sessions and presets and ignores foreign or corrupt data", () => {

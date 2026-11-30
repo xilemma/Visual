@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { SceneCore, computeFrame } from "../../frontend/js/scene-core.js";
+import { SceneCore, computeFrame, stackDepths } from "../../frontend/js/scene-core.js";
 import { computeSection, flattenHalfspaces, sliceMesh, transformHalfspaces } from "../../frontend/js/slicer.js";
 import { EDGES, LEGEND, POINTS, attached, driveDisplay, driveLocal, makeRig, seed } from "./helpers.mjs";
 
@@ -345,4 +345,64 @@ test("detached displays receive the mesh with the structure", () => {
   rig.bus.flush();
   assert.deepEqual(rig.remote.mesh, mesh);
   assert.equal(rig.remote.sliceAvailable, true);
+});
+
+// ---- Slice stacks ----
+
+test("stack depths are evenly spaced and centred on the Position depth", () => {
+  assert.deepEqual(stackDepths(1, 0.25), [0]);
+  assert.deepEqual(stackDepths(3, 0.5), [-0.5, 0, 0.5]);
+  const four = stackDepths(4, 0.2);
+  close(four[0], -0.3);
+  close(four[3], 0.3);
+  assert.equal(stackDepths(0, 1).length, 1, "a stack always has at least one slice");
+});
+
+test("count and spacing drive the depths; an explicit depths list overrides them", () => {
+  const scene = tesseractScene();
+  scene.setSliceOptions({ enabled: true, count: 5, spacing: 0.1 });
+  assert.equal(scene.slice.depths.length, 5);
+  close(scene.slice.depths[4], 0.2);
+  scene.setSliceOptions({ spacing: 0.2 });
+  close(scene.slice.depths[4], 0.4);
+  scene.setSliceOptions({ ghost: 0.5 });
+  assert.equal(scene.slice.depths.length, 5, "unrelated options keep the stack");
+  scene.setSliceOptions({ depths: [0, 1] });
+  assert.deepEqual(scene.slice.depths, [0, 1]);
+});
+
+test("every slice of a stack is an exact section: cube slices shrink to empty as the stack leaves the tesseract", () => {
+  const scene = tesseractScene();
+  scene.setSliceOptions({ enabled: true, count: 5, spacing: 0.6 }); // depths -1.2, -0.6, 0, 0.6, 1.2
+  const sections = computeFrame(scene).sections;
+  assert.deepEqual(sections.map((s) => s.empty), [true, false, false, false, true]);
+  assert.ok(sections.filter((s) => !s.empty).every((s) => s.counts.faces === 6));
+});
+
+test("a tilted slice stack of a 16-cell shows the section growing then shrinking through the middle", () => {
+  const scene = new SceneCore();
+  scene.setStructure([[1, 0, 0, 0]], [], null, orthoplex(4));
+  scene.setProjectionRecipe({ kind: "matrix", matrix: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]], mean: null });
+  scene.setOffset([0, 0, 0, 0]);
+  scene.setSliceOptions({ enabled: true, count: 5, spacing: 0.25 });
+  const volumes = computeFrame(scene).sections.map((s) => s.volume);
+  assert.ok(volumes[2] > volumes[1] && volumes[1] > volumes[0] && volumes[0] > 0);
+  close(volumes[0], volumes[4]);
+  close(volumes[1], volumes[3]);
+});
+
+test("slice stack settings reach a detached display", () => {
+  const rig = makeRig();
+  seed(rig.host);
+  rig.host.setStructure(POINTS.map((p) => p.slice()), EDGES, null, hypercube(4));
+  rig.host.setSliceOptions({ enabled: true, count: 4, spacing: 0.3, layout: "spread", depthColor: true });
+  rig.endpoint.start();
+  rig.bus.flush();
+  assert.equal(rig.remote.slice.depths.length, 4);
+  assert.equal(rig.remote.slice.layout, "spread");
+  assert.equal(rig.remote.slice.depthColor, true);
+  rig.host.setSliceOptions({ count: 2 });
+  rig.bus.flush();
+  assert.equal(rig.remote.slice.depths.length, 2);
+  close(rig.remote.slice.depths[1], 0.15);
 });

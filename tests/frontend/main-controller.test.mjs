@@ -152,7 +152,17 @@ const ELEMENT_DEFAULTS = {
   "slice-vertices-checkbox": { checked: true },
   "slice-ghost-slider": { value: "0.3" },
   "slice-color-select": { value: "lean" },
+  "slice-count-slider": { value: "1" },
+  "slice-spacing-slider": { value: "0.25" },
+  "slice-gap-slider": { value: "3" },
+  "slice-layout-select": { value: "overlay" },
 };
+
+// The real helper wires DOM events; the controller only needs the value it holds.
+function bindSliderPair(slider) {
+  let value = Number(slider.value);
+  return { get: () => value, set(next) { value = next; slider.value = String(next); } };
+}
 
 async function controller({ presets = [], activeId = null, initialGenerate = null, initialProject = null, waitForInit = true, hostClass = DisplayHost } = {}) {
   const elements = new Map();
@@ -187,7 +197,7 @@ async function controller({ presets = [], activeId = null, initialGenerate = nul
   const dependencies = {
     "./api.js": { api }, "./viewer.js": { Viewer: TestViewer }, "./display-host.js": { DisplayHost: hostClass },
     "./display-protocol.js": displayProtocol,
-    "./controls.js": { buildForm, readForm, writeForm, RotationPanel, PositionPanel },
+    "./controls.js": { buildForm, readForm, writeForm, bindSliderPair, RotationPanel, PositionPanel },
     "./tooltip.js": { initTooltips() {} }, "./layout.js": { initLayout() {} },
     "./presets.js": { ...presetModule, PresetStore },
   };

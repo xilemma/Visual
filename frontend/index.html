@@ -136,6 +136,33 @@
         <span class="position-axis-label">Shadow</span>
         <input type="range" id="slice-ghost-slider" min="0" max="1" step="0.05" value="0.3" data-tooltip="How strongly the ordinary projection stays visible behind the section. It uses the Projection panel's method, so choose Orthogonal with axes 1, 2, 3 for the shadow to share the section's frame. 0 hides it." />
       </div>
+      <div class="slice-subhead" data-tooltip="Draw several parallel sections at once, like the slices of a scan. They are centred on the current Position depth, so moving that slider sweeps the whole stack through the object.">Slice stack</div>
+      <div class="position-row">
+        <span class="position-axis-label">Slices</span>
+        <input type="range" id="slice-count-slider" min="1" max="24" step="1" value="1" aria-label="Number of slices" data-tooltip="How many parallel sections to draw. Each one is a full exact section, so a large stack of a big polytope such as the 600-cell is slow while it animates; pause to explore. Double-click to reset to 1." />
+        <input type="number" id="slice-count-number" min="1" max="24" step="1" value="1" aria-label="Number of slices, typed" data-tooltip="Same count, typed exactly." />
+      </div>
+      <div class="position-row">
+        <span class="position-axis-label">Spacing</span>
+        <input type="range" id="slice-spacing-slider" min="0.01" max="1" step="0.01" value="0.25" aria-label="Distance between slices" data-tooltip="Distance between neighbouring slices along the first depth axis, in the structure's own units. Double-click to reset to 0.25." />
+        <input type="number" id="slice-spacing-number" min="0.01" max="2" step="0.01" value="0.25" aria-label="Distance between slices, typed" data-tooltip="Same spacing, typed exactly (up to 2)." />
+      </div>
+      <div class="field">
+        <label for="slice-layout-select" data-tooltip="Overlay draws every slice in the same place, so the stack reads like nested shells. Spread moves each slice apart along X so you can compare their shapes side by side.">Layout</label>
+        <select id="slice-layout-select" data-tooltip="Overlay draws every slice in the same place, so the stack reads like nested shells. Spread moves each slice apart along X so you can compare their shapes side by side.">
+          <option value="overlay">Overlay</option>
+          <option value="spread">Spread out</option>
+        </select>
+      </div>
+      <div class="position-row">
+        <span class="position-axis-label">Gap</span>
+        <input type="range" id="slice-gap-slider" min="0.5" max="10" step="0.1" value="3" disabled aria-label="Gap between spread slices" data-tooltip="Distance between neighbouring slices in the Spread layout. Double-click to reset to 3." />
+        <input type="number" id="slice-gap-number" min="0.5" max="10" step="0.1" value="3" disabled aria-label="Gap between spread slices, typed" data-tooltip="Same gap, typed exactly." />
+      </div>
+      <div class="field">
+        <label for="slice-depth-color-checkbox" data-tooltip="Tints each slice by its depth, cool for the lowest to warm for the highest, instead of colouring faces. Makes it easy to tell which slice is which.">Colour by depth</label>
+        <input type="checkbox" id="slice-depth-color-checkbox" data-tooltip="Tints each slice by its depth, cool for the lowest to warm for the highest, instead of colouring faces. Makes it easy to tell which slice is which." />
+      </div>
       <div id="slice-readout" class="meta-readout" data-tooltip="Face, edge and vertex counts and the volume of the current section. They change in steps exactly when the slice passes a corner of the N-D object. Updates live, at most 10 times per second."></div>
 
       <h2 data-tooltip="Hard-clips the point cloud to a sphere around the origin, applied every frame after N-D transforms and Position, before projection. Purely client-side -- lets you inspect one region of a structure instead of always seeing the whole thing at once. Position aims the window: drag it to bring a different part of the object inside this fixed-size sphere.">Focus window</h2>

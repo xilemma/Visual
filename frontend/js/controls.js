@@ -625,3 +625,40 @@ export class PositionPanel {
     if (this.onChange) this.onChange(this.getOffset());
   }
 }
+
+/**
+ * Keeps a range slider, a number box and a live <output> readout in step: dragging, typing, arrow keys and
+ * double-click-to-reset (to `reset`) all funnel through one path. The slider clamps to its own range while the number box
+ * may be typed past it, down to `min`/`max`. Returns { get, set } for programmatic updates (set does not call onChange).
+ */
+export function bindSliderPair(slider, number, { min, max, reset, format = String, onChange = () => {} }) {
+  const clamp = (v) => Math.min(max, Math.max(min, v));
+  let value = Number(slider.value);
+  const show = () => {
+    slider.value = String(value);
+    number.value = format(value);
+  };
+  const commit = (next) => {
+    value = clamp(next);
+    show();
+    onChange(value);
+  };
+  slider.addEventListener("input", () => commit(parseFloat(slider.value)));
+  slider.addEventListener("dblclick", () => commit(reset));
+  number.addEventListener("input", () => {
+    const typed = parseFloat(number.value);
+    if (!Number.isNaN(typed)) {
+      value = clamp(typed);
+      slider.value = String(value);
+      onChange(value);
+    }
+  });
+  number.addEventListener("blur", () => commit(parseFloat(number.value) || reset));
+  return {
+    get: () => value,
+    set(next) {
+      value = clamp(next);
+      show();
+    },
+  };
+}

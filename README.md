@@ -42,6 +42,20 @@ for smooth 60fps interaction.
   part of a structure is visible at a time (Position aims it, since the
   window itself is always centered on the origin)
 
+**Exact cross-sections** (instead of a shadow, cut the object and draw what is left)
+
+- Convex polytopes (hypercube, cross-polytope, simplex, 24-, 120- and 600-cell) are stored as
+  half-spaces; the cut is exact, in any dimension, and gives a true 3-D solid with true lengths
+  and angles. The Clifford torus and Klein bottle give curves; Hopf fibers give points.
+- The slice is spanned by the first three axes. Position on the remaining axes is the slice
+  depth, and the N-D transforms turn the object through it: rotations inside the slice only spin
+  the section, rotations involving a depth axis change its shape.
+- Slice stack: draw several parallel sections at once (count and spacing), overlaid or spread
+  out side by side, optionally coloured by depth. Face colour shows how each face slides as the
+  depth changes. The ordinary projection stays visible as a dimmed shadow.
+- A live readout gives face/edge/vertex counts and volume (curve count and length for surfaces).
+  These change in steps exactly when the slice passes a corner of the object.
+
 **Leakage metrics** (the "is this projection lying to you?" panel)
 
 - **Containment** — fraction of points inside a reference container in N-D

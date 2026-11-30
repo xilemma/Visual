@@ -874,3 +874,13 @@ body.display-clean #viewer-hint,
 body.display-clean #display-status {
   display: none;
 }
+
+/* Sub-heading inside a panel section (e.g. the cross-section's slice stack). */
+.slice-subhead {
+  margin: 12px 0 6px;
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: help;
+}

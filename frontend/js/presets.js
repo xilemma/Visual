@@ -1,5 +1,7 @@
 export const PRESET_SCHEMA_VERSION = 1;
 export const SLICE_COLOR_MODES = ["lean", "facet", "flat"];
+export const SLICE_LAYOUTS = ["overlay", "spread"];
+export const MAX_SLICE_COUNT = 24;
 export const PRESETS_STORAGE_KEY = "nd-projection-studio.presets.v1";
 export const SESSION_STORAGE_KEY = "nd-projection-studio.session.v1";
 
@@ -170,12 +172,26 @@ export function validateConfiguration(raw, structuresSchema, projectionsSchema) 
   }
 
   // Absent in presets/sessions saved before exact cross-sections existed -- default to off.
-  let slice = { enabled: false, ghost: 0.3, fill: true, edges: true, vertices: true, colorBy: "lean" };
+  let slice = {
+    enabled: false, ghost: 0.3, fill: true, edges: true, vertices: true, colorBy: "lean",
+    count: 1, spacing: 0.25, layout: "overlay", gap: 3, depthColor: false,
+  };
   if (raw.slice != null) {
     if (!isObject(raw.slice)) throw new Error("Preset cross-section configuration is invalid.");
     const ghost = Number(raw.slice.ghost);
     if (!Number.isFinite(ghost) || ghost < 0 || ghost > 1) throw new Error("Preset shadow strength must be between 0 and 1.");
     if (!SLICE_COLOR_MODES.includes(raw.slice.colorBy)) throw new Error("Preset cross-section face colour is invalid.");
+    // The stack fields are absent in cross-section configurations saved before slice stacks existed.
+    const count = raw.slice.count == null ? 1 : Number(raw.slice.count);
+    const spacing = raw.slice.spacing == null ? 0.25 : Number(raw.slice.spacing);
+    const gap = raw.slice.gap == null ? 3 : Number(raw.slice.gap);
+    const layout = raw.slice.layout ?? "overlay";
+    if (!Number.isInteger(count) || count < 1 || count > MAX_SLICE_COUNT) {
+      throw new Error(`Preset slice count must be a whole number from 1 to ${MAX_SLICE_COUNT}.`);
+    }
+    if (!Number.isFinite(spacing) || spacing < 0.01 || spacing > 2) throw new Error("Preset slice spacing must be between 0.01 and 2.");
+    if (!Number.isFinite(gap) || gap < 0.5 || gap > 10) throw new Error("Preset slice gap must be between 0.5 and 10.");
+    if (!SLICE_LAYOUTS.includes(layout)) throw new Error("Preset slice layout is invalid.");
     slice = {
       enabled: !!raw.slice.enabled,
       ghost,
@@ -183,6 +199,11 @@ export function validateConfiguration(raw, structuresSchema, projectionsSchema) 
       edges: !!raw.slice.edges,
       vertices: !!raw.slice.vertices,
       colorBy: raw.slice.colorBy,
+      count,
+      spacing,
+      layout,
+      gap,
+      depthColor: !!raw.slice.depthColor,
     };
   }
 
