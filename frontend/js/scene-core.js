@@ -33,6 +33,15 @@ export function stackDepths(count, spacing) {
 }
 
 /**
+ * The object's rotations followed by the slice frame's. Turning the slice frame by theta is the same as turning everything
+ * else by -theta, so slice rows are appended inverted; the whole view (section, shadow, Position) then lives in the slice frame.
+ */
+export function effectiveRotations(scene) {
+  if (!scene.sliceRotations.length) return scene.rotations;
+  return [...scene.rotations, ...scene.sliceRotations.map((r) => ({ plane: r.plane, angle: -r.angle }))];
+}
+
+/**
  * One exact section per entry of `slice.depths` (empty when slicing is off or the structure cannot be cut). Convex polytopes
  * are cut through their half-spaces; surfaces and curves through their transformed vertices (`moved`). Cached while nothing
  * the sections depend on changes.
@@ -45,6 +54,7 @@ export function computeSceneSections(scene, moved) {
     scene.slice.depths.join(),
     scene.offset.join(),
     scene.rotations.map((r) => `${r.plane.join(":")}@${r.angle}`).join(),
+    scene.sliceRotations.map((r) => `${r.plane.join(":")}@${r.angle}`).join(),
   ].join("|");
   if (scene._sectionCache?.signature === signature) return scene._sectionCache.sections;
   const { axes, depths } = scene.slice;
@@ -54,7 +64,7 @@ export function computeSceneSections(scene, moved) {
     if (scene._halfspaces) {
       const offset = scene.offset.slice();
       if (depthAxis >= 0) offset[depthAxis] += depth;
-      section = computeSection(transformHalfspaces(scene._halfspaces, scene.rotations, offset), { axes, offset });
+      section = computeSection(transformHalfspaces(scene._halfspaces, effectiveRotations(scene), offset), { axes, offset });
     } else {
       section = sliceMesh(moved, scene.mesh, scene.edges, { axes, depth });
     }
@@ -67,7 +77,8 @@ export function computeSceneSections(scene, moved) {
 /** The per-frame pipeline: rotations -> translation -> focus window -> projection -> renderable points. Null until a structure and recipe exist. */
 export function computeFrame(scene) {
   if (!(scene.basePoints.length && scene.projectionRecipe)) return null;
-  const rotated = scene.rotations.length ? applyRotations(scene.basePoints, scene.rotations) : scene.basePoints;
+  const chain = effectiveRotations(scene);
+  const rotated = chain.length ? applyRotations(scene.basePoints, chain) : scene.basePoints;
   const moved = scene.offset.some((v) => v !== 0) ? translate(rotated, scene.offset) : rotated;
   const { points, edges, indices } = windowFilter(moved, scene.edges, scene.windowRadius);
   const projected = applyProjection(points, scene.projectionRecipe);
@@ -113,6 +124,7 @@ export class SceneCore {
     this._sectionStateListener = null;
     this._lastSectionStateEmit = null;
     this.rotations = []; // each entry: { id, plane: [i, j], speed, angle }
+    this.sliceRotations = []; // same shape; turns the slice frame (and so the whole view) instead of the object
     this.offset = []; // N-D translation offset, added after rotation, before projection
     this.windowRadius = Infinity; // focus-window clip radius from the origin, after rotation+offset, before projection; Infinity = disabled
     this.animating = true;
@@ -156,6 +168,9 @@ export class SceneCore {
     this.rotations = this.rotations.filter((rotation) =>
       rotation.plane.every((axis) => Number.isInteger(axis) && axis >= 0 && axis < dimension)
     ).slice(0, dimension);
+    this.sliceRotations = this.sliceRotations.filter((rotation) =>
+      rotation.plane.every((axis) => Number.isInteger(axis) && axis >= 0 && axis < dimension)
+    ).slice(0, dimension);
     this.setOffset(Array(dimension).fill(0));
     // Dynamic dispatch keeps Viewer's per-point colors synchronized with the new structure.
     this.setStructure(points, edges, labels, halfspaces, mesh);
@@ -172,9 +187,15 @@ export class SceneCore {
     this.rotations = rotations.map((r) => ({ ...r, angle: prevAngles.get(r.id) ?? 0 }));
   }
 
+  /** Like setRotations() for the slice frame's rows (plane rotations only; ids must differ from the object rows'). */
+  setSliceRotations(rotations) {
+    const prevAngles = new Map(this.sliceRotations.map((r) => [r.id, r.angle]));
+    this.sliceRotations = rotations.map((r) => ({ ...r, angle: prevAngles.get(r.id) ?? 0 }));
+  }
+
   /** One-shot override of a single row's live angle (radians) -- bypasses setRotations()'s angle-preserving merge. */
   setRotationAngle(id, radians) {
-    const r = this.rotations.find((row) => row.id === id);
+    const r = this.rotations.find((row) => row.id === id) ?? this.sliceRotations.find((row) => row.id === id);
     if (r) r.angle = radians;
   }
 
@@ -193,7 +214,7 @@ export class SceneCore {
 
   /** Current transform phases keyed by stable row id, used to synchronize manual controls when pausing. */
   getRotationAngles() {
-    return new Map(this.rotations.map((r) => [r.id, r.angle]));
+    return new Map([...this.rotations, ...this.sliceRotations].map((r) => [r.id, r.angle]));
   }
 
   /** Subscribe to lightweight live transform-phase snapshots (emitted at most 10 times/second). */
@@ -213,7 +234,7 @@ export class SceneCore {
 
   /** Snaps every rotation plane back to angle 0 (the just-generated/just-reset pose). */
   resetRotations() {
-    for (const r of this.rotations) r.angle = 0;
+    for (const r of [...this.rotations, ...this.sliceRotations]) r.angle = 0;
   }
 
   /** Makes the next tick() see dt = 0, e.g. after the loop was suspended. */
@@ -227,7 +248,7 @@ export class SceneCore {
     this._lastFrameTime = now;
 
     if (this.animating) {
-      for (const r of this.rotations) r.angle += r.speed * dt;
+      for (const r of [...this.rotations, ...this.sliceRotations]) r.angle += r.speed * dt;
       if (
         this._transformStateListener &&
         (this._lastTransformStateEmit == null || now - this._lastTransformStateEmit >= EMIT_INTERVAL_MS)

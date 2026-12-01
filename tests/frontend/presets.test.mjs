@@ -39,6 +39,7 @@ const saved = () => ({
     { type: "rotation", plane: [0, 1], speed: 0.05235987755982989, angleDeg: 12.5 },
     { type: "scale", plane: [2, 2], speed: 0, angleDeg: 90 },
   ],
+  sliceTransforms: [{ type: "rotation", plane: [0, 3], speed: 0.02, angleDeg: 30 }],
   position: [0, 0, 0, 0, 0],
   window: { enabled: true, radius: 3 },
   slice: {
@@ -87,6 +88,24 @@ test("cross-sections saved before slice stacks existed load as a single overlaid
     enabled: true, ghost: 0.5, fill: true, edges: false, vertices: true, colorBy: "facet",
     count: 1, spacing: 0.25, layout: "overlay", gap: 3, depthColor: false,
   });
+});
+
+test("configurations saved before slice rotations existed load with none", () => {
+  const legacy = saved();
+  delete legacy.sliceTransforms;
+  assert.deepEqual(validate(legacy).sliceTransforms, []);
+});
+
+test("slice rotations accept only plane rotations that fit the dimension", () => {
+  const bad = (mutate) => {
+    const raw = saved();
+    mutate(raw);
+    assert.throws(() => validate(raw));
+  };
+  bad((raw) => { raw.sliceTransforms[0].type = "scale"; raw.sliceTransforms[0].plane = [1, 1]; });
+  bad((raw) => { raw.sliceTransforms[0].plane = [0, 9]; });
+  bad((raw) => { raw.sliceTransforms.push({ type: "rotation", plane: [3, 0], speed: 0, angleDeg: 0 }); });
+  bad((raw) => { raw.sliceTransforms = "none"; });
 });
 
 test("a missing camera view stays null and an absent paused flag is false", () => {

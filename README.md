@@ -50,6 +50,9 @@ for smooth 60fps interaction.
 - The slice is spanned by the first three axes. Position on the remaining axes is the slice
   depth, and the N-D transforms turn the object through it: rotations inside the slice only spin
   the section, rotations involving a depth axis change its shape.
+- Slice orientation: a second set of plane-rotation rows turns the slice frame itself (the section,
+  its shadow and Position all live in that frame). Turning the slice by an angle looks like turning
+  the object the opposite way; the same plane and angle on both cancel.
 - Slice stack: draw several parallel sections at once (count and spacing), overlaid or spread
   out side by side, optionally coloured by depth. Face colour shows how each face slides as the
   depth changes. The ordinary projection stays visible as a dimmed shadow.

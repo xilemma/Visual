@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { SceneCore, computeFrame, stackDepths } from "../../frontend/js/scene-core.js";
+import { SceneCore, computeFrame, effectiveRotations, stackDepths } from "../../frontend/js/scene-core.js";
 import { computeSection, flattenHalfspaces, sliceMesh, transformHalfspaces } from "../../frontend/js/slicer.js";
 import { EDGES, LEGEND, POINTS, attached, driveDisplay, driveLocal, makeRig, seed } from "./helpers.mjs";
 
@@ -405,4 +405,81 @@ test("slice stack settings reach a detached display", () => {
   rig.bus.flush();
   assert.equal(rig.remote.slice.depths.length, 2);
   close(rig.remote.slice.depths[1], 0.15);
+});
+
+// ---- Slice rotation ----
+
+function sliceScene({ object = [], slice = [] } = {}) {
+  const scene = tesseractScene();
+  scene.setSliceOptions({ enabled: true });
+  scene.setRotations(object.map(([i, j, angle], k) => ({ id: k + 1, type: "rotation", plane: [i, j], speed: 0 })));
+  object.forEach(([, , angle], k) => scene.setRotationAngle(k + 1, angle));
+  scene.setSliceRotations(slice.map(([i, j], k) => ({ id: 1001 + k, type: "rotation", plane: [i, j], speed: 0 })));
+  slice.forEach(([, , angle], k) => scene.setRotationAngle(1001 + k, angle));
+  return scene;
+}
+
+test("turning the slice by theta equals turning the object by -theta", () => {
+  const byObject = computeFrame(sliceScene({ object: [[0, 3, -0.6]] })).section;
+  const bySlice = computeFrame(sliceScene({ slice: [[0, 3, 0.6]] })).section;
+  close(bySlice.volume, byObject.volume);
+  assert.deepEqual(bySlice.counts, byObject.counts);
+  assert.ok(Math.abs(bySlice.volume - 8) > 0.5, "the tilt really changed the section");
+});
+
+test("the same plane and angle on the object and the slice cancel", () => {
+  const scene = sliceScene({ object: [[0, 3, 0.6]], slice: [[0, 3, 0.6]] });
+  const section = computeFrame(scene).section;
+  close(section.volume, 8);
+  assert.deepEqual(section.counts, { vertices: 8, edges: 12, faces: 6 });
+});
+
+test("a slice rotation inside the slice only spins the section, one with a depth axis reshapes it", () => {
+  const base = computeFrame(sliceScene({ object: [[0, 3, 0.4]] })).section;
+  const spun = computeFrame(sliceScene({ object: [[0, 3, 0.4]], slice: [[1, 2, 0.9]] })).section;
+  close(spun.volume, base.volume);
+  const tilted = computeFrame(sliceScene({ object: [[0, 3, 0.4]], slice: [[1, 3, 0.9]] })).section;
+  assert.ok(Math.abs(tilted.volume - base.volume) > 0.1);
+});
+
+test("the ghost shadow lives in the slice frame too", () => {
+  const plain = computeFrame(sliceScene());
+  const turned = computeFrame(sliceScene({ slice: [[0, 1, Math.PI / 2]] }));
+  // Turning the slice frame a quarter turn in the 1-2 plane carries the object's first axis onto minus the second.
+  const [x, y] = turned.projected[0];
+  const [px, py] = plain.projected[0];
+  close(x, py);
+  close(y, -px);
+});
+
+test("slice rows animate with the clock, share the live-angle map, and reset with the other transforms", () => {
+  const scene = tesseractScene();
+  scene.setRotations([{ id: 1, type: "rotation", plane: [0, 1], speed: 1 }]);
+  scene.setSliceRotations([{ id: 1001, type: "rotation", plane: [0, 3], speed: 2 }]);
+  scene.tick(0);
+  scene.tick(250); // one step at most MAX_DT_SECONDS long
+  scene.tick(500);
+  const angles = scene.getRotationAngles();
+  close(angles.get(1), 0.5);
+  close(angles.get(1001), 1);
+  scene.setSliceRotations([{ id: 1001, type: "rotation", plane: [0, 3], speed: 2 }, { id: 1002, type: "rotation", plane: [1, 3], speed: 0 }]);
+  close(scene.getRotationAngles().get(1001), 1, 1e-12);
+  scene.resetRotations();
+  assert.equal(scene.getRotationAngles().get(1001), 0);
+  assert.equal(effectiveRotations(scene).length, 3);
+});
+
+test("slice rotations reach a detached display, live and on attach", () => {
+  const rig = makeRig();
+  seed(rig.host);
+  rig.host.setSliceRotations([{ id: 1001, type: "rotation", plane: [0, 3], speed: 0.5 }]);
+  rig.host.setRotationAngle(1001, 0.7);
+  driveLocal(rig, 100);
+  rig.endpoint.start();
+  rig.bus.flush();
+  assert.equal(rig.remote.sliceRotations.length, 1);
+  close(rig.remote.getRotationAngles().get(1001), 0.7, 0.05);
+  rig.host.setSliceRotations([{ id: 1001, type: "rotation", plane: [0, 3], speed: 0.5 }, { id: 1002, type: "rotation", plane: [1, 3], speed: 0 }]);
+  rig.bus.flush();
+  assert.equal(rig.remote.sliceRotations.length, 2);
 });

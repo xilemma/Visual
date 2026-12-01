@@ -31,6 +31,8 @@ const els = {
 
   rotationControls: document.getElementById("rotation-controls"),
   addRotationBtn: document.getElementById("add-rotation-btn"),
+  sliceRotationControls: document.getElementById("slice-rotation-controls"),
+  addSliceRotationBtn: document.getElementById("add-slice-rotation-btn"),
   pauseBtn: document.getElementById("pause-btn"),
   resetRotationBtn: document.getElementById("reset-rotation-btn"),
 
@@ -123,8 +125,22 @@ const rotationPanel = new RotationPanel(
     scheduleSessionSave();
   }
 );
+// Slice rows share the live-angle map with the object's rows, so their ids start high to stay distinct.
+const sliceRotationPanel = new RotationPanel(
+  els.sliceRotationControls,
+  (rotations) => {
+    viewer.setSliceRotations(rotations);
+    scheduleSessionSave();
+  },
+  (id, radians) => {
+    viewer.setRotationAngle(id, radians);
+    scheduleSessionSave();
+  },
+  { idStart: 1001, allowScale: false }
+);
 viewer.setTransformStateListener((liveAngles) => {
   rotationPanel.updateLiveAngles(liveAngles);
+  sliceRotationPanel.updateLiveAngles(liveAngles);
   scheduleSessionSave();
 });
 viewer.setWindowStateListener(({ visible, total }) => {
@@ -164,6 +180,7 @@ function setPaused(paused, { immediate = false } = {}) {
   const run = applied.then((frozen) => {
     if (requestId !== pauseRequestId) return;
     rotationPanel.setPaused(paused, paused ? frozen : null);
+    sliceRotationPanel.setPaused(paused, paused ? frozen : null);
     els.pauseBtn.textContent = paused ? "\u25B6 Resume" : "\u23F8 Pause";
     els.pauseBtn.setAttribute("aria-pressed", String(paused));
   });
@@ -526,6 +543,7 @@ function captureConfiguration() {
       params: readProjectionParams(),
     },
     transforms: rotationPanel.getState(viewer.getRotationAngles()),
+    sliceTransforms: sliceRotationPanel.getState(viewer.getRotationAngles()),
     position: positionPanel.getOffset(),
     window: { enabled: windowEnabled, radius: windowRadius },
     slice: readSliceControls(),
@@ -798,6 +816,7 @@ async function applyConfiguration(rawConfiguration, requestId = ++sceneRequestId
     viewer.setScene(generated.points, generated.edges, generated.labels, recipe, generated.halfspaces ?? null, generated.mesh ?? null);
     renderMeta({ points: generated.points.length, ...generated.meta });
     rotationPanel.setDimension(currentDimension);
+    sliceRotationPanel.setDimension(currentDimension);
     positionPanel.setDimension(currentDimension);
 
     els.projectionSelect.value = configuration.projection.method;
@@ -806,6 +825,7 @@ async function applyConfiguration(rawConfiguration, requestId = ++sceneRequestId
     updateAxisLegend(configuration.projection.method, configuration.projection.params, currentDimension);
 
     rotationPanel.setState(configuration.transforms);
+    sliceRotationPanel.setState(configuration.sliceTransforms);
     positionPanel.setOffset(configuration.position);
     windowEnabled = configuration.window.enabled;
     windowRadius = configuration.window.radius;
@@ -872,6 +892,7 @@ async function handleGenerate() {
     viewer.setScene(result.points, result.edges, result.labels, recipe, result.halfspaces ?? null, result.mesh ?? null);
     renderMeta({ points: result.points.length, ...result.meta });
     rotationPanel.setDimension(currentDimension);
+    sliceRotationPanel.setDimension(currentDimension);
     positionPanel.setDimension(currentDimension);
     applySliceState();
     els.projectionSelect.value = method;
@@ -940,6 +961,7 @@ async function init() {
   els.generateBtn.addEventListener("click", handleGenerate);
   els.applyProjectionBtn.addEventListener("click", handleApplyProjection);
   els.addRotationBtn.addEventListener("click", () => rotationPanel.addRow());
+  els.addSliceRotationBtn.addEventListener("click", () => sliceRotationPanel.addRow());
   els.pauseBtn.addEventListener("click", togglePause);
   els.detachBtn.hidden = typeof BroadcastChannel !== "function";
   els.detachBtn.addEventListener("click", handleDetachClick);
@@ -948,6 +970,7 @@ async function init() {
   els.resetRotationBtn.addEventListener("click", () => {
     viewer.resetRotations();
     rotationPanel.resetAngleDisplays();
+    sliceRotationPanel.resetAngleDisplays();
     scheduleSessionSave();
   });
   els.resetPositionBtn.addEventListener("click", () => positionPanel.reset());
@@ -1057,6 +1080,7 @@ async function init() {
 
   suppressSessionSave = true;
   rotationPanel.setDimension(currentDimension);
+  sliceRotationPanel.setDimension(currentDimension);
   rotationPanel.addRow();
   positionPanel.setDimension(currentDimension);
   await handleGenerate();

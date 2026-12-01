@@ -112,6 +112,11 @@ export class DisplayHost {
     this._mirror("setRotations", [rotations]);
   }
 
+  setSliceRotations(rotations) {
+    this.local.setSliceRotations(rotations);
+    this._mirror("setSliceRotations", [rotations]);
+  }
+
   setRotationAngle(id, radians) {
     this.local.setRotationAngle(id, radians);
     this._mirror("setRotationAngle", [id, radians]);

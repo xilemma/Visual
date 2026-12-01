@@ -17,6 +17,7 @@ export const MIRRORED_OPS = new Set([
   "setStructure",
   "setProjectionRecipe",
   "setRotations",
+  "setSliceRotations",
   "setRotationAngle",
   "setOffset",
   "setWindowRadius",
@@ -53,6 +54,7 @@ export function captureViewerState(viewer, legend = null) {
     slice: viewer.slice,
     recipe: viewer.projectionRecipe,
     rotations: viewer.rotations.map((r) => ({ id: r.id, type: r.type, plane: r.plane, speed: r.speed, angle: r.angle })),
+    sliceRotations: viewer.sliceRotations.map((r) => ({ id: r.id, type: r.type, plane: r.plane, speed: r.speed, angle: r.angle })),
     offset: viewer.offset,
     windowRadius: viewer.windowRadius,
     animating: viewer.animating,
@@ -68,6 +70,9 @@ export function applyViewerState(viewer, state) {
   viewer.setProjectionRecipe(state.recipe);
   viewer.setRotations(state.rotations);
   for (const r of state.rotations) viewer.setRotationAngle(r.id, r.angle);
+  const sliceRotations = state.sliceRotations ?? [];
+  viewer.setSliceRotations(sliceRotations);
+  for (const r of sliceRotations) viewer.setRotationAngle(r.id, r.angle);
   viewer.setOffset(state.offset);
   viewer.setWindowRadius(state.windowRadius);
   if (state.slice) viewer.setSliceOptions(state.slice);

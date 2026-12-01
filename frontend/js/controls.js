@@ -106,14 +106,16 @@ const normalizeSpeedRadians = (radiansPerSecond) =>
 
 /** Manages explicit plane-rotation and single-axis-scale transform rows. */
 export class RotationPanel {
-  constructor(container, onChange, onAngleSet) {
+  /** `options.idStart` keeps row ids unique across panels that share one live-angle map; `allowScale: false` hides axis scales. */
+  constructor(container, onChange, onAngleSet, options = {}) {
     this.container = container;
     this.onChange = onChange;
     this.onAngleSet = onAngleSet;
+    this.allowScale = options.allowScale ?? true;
     this.rows = []; // { id, type: "rotation"|"scale", plane: [i, j], speed, angleDeg }
     this.dimension = 4;
     this.paused = false;
-    this._nextId = 1;
+    this._nextId = options.idStart ?? 1;
     this._liveDisplays = new Map();
   }
 
@@ -212,7 +214,7 @@ export class RotationPanel {
   }
 
   setState(rows) {
-    this.rows = rows.slice(0, this._maxRows()).map((row) => ({
+    this.rows = rows.filter((row) => this.allowScale || row.type !== "scale").slice(0, this._maxRows()).map((row) => ({
       id: this._nextId++,
       type: row.type,
       plane: row.plane.slice(),
@@ -255,6 +257,7 @@ export class RotationPanel {
       const typeSelect = document.createElement("select");
       typeSelect.dataset.tooltip = "Choose a genuine two-axis plane rotation or an intentional single-axis scale transform.";
       for (const [value, label] of [["rotation", "Plane rotation"], ["scale", "Axis scale"]]) {
+        if (value === "scale" && !this.allowScale) continue;
         const opt = document.createElement("option");
         opt.value = value;
         opt.textContent = label;

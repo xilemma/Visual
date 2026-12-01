@@ -106,6 +106,10 @@
         <button id="reset-position-btn" data-tooltip="Snaps every Position axis back to 0. N-D transform angles and phases are unchanged.">Reset position</button>
       </div>
 
+      <h2 data-tooltip="Turns the slice (the camera) through N-D instead of turning the object. Everything you see, the section and its shadow and Position, lives in the slice frame, so rotating the slice by an angle looks like rotating the object the opposite way. The two only differ when you also turn the object: the same plane and angle in both cancels. A rotation inside the slice (such as 1-2) just spins the picture; one that includes a depth axis (such as 1-4) tilts the slice and changes the section's shape.">Slice orientation</h2>
+      <div id="slice-rotation-controls"></div>
+      <button id="add-slice-rotation-btn" data-tooltip="Adds a rotation of the slice frame in the first plane not already used by another slice rotation. Pause and Reset transforms above apply to these rows too.">+ Add slice rotation</button>
+
       <h2 data-tooltip="Instead of flattening the structure into a shadow, cut it with the 3-D slice spanned by the first three axes and draw the exact solid that is left. Position moves the object through the slice; N-D transforms turn it. Convex polytopes (hypercube, cross-polytope, simplex, 24-, 120- and 600-cell) give a solid; the Clifford torus and Klein bottle give curves; Hopf fibers give points.">Exact cross-section</h2>
       <div class="field">
         <label for="slice-enabled-checkbox" data-tooltip="Draws the exact 3-D cross-section of the polytope: every face is a true piece of one of its N-D facets, with true lengths and angles (unlike a projection).">Show cross-section</label>

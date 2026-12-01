@@ -71,6 +71,43 @@ export function uniquePresetName(name, presets, excludeId = null) {
   return `${base} ${index}`;
 }
 
+/** Validates plane-rotation (and, for the object, axis-scale) rows; returns them normalised. */
+function validateTransformRows(rows, dimension, { allowScale, label }) {
+  const planes = new Set();
+  const scaleAxes = new Set();
+  return rows.map((row, index) => {
+    const name = `${label} ${index + 1}`;
+    if (!isObject(row) || !(allowScale ? ["rotation", "scale"] : ["rotation"]).includes(row.type)) {
+      throw new Error(`${name} has an invalid type.`);
+    }
+    if (!Array.isArray(row.plane) || row.plane.length !== 2) {
+      throw new Error(`${name} has an invalid target.`);
+    }
+    let [i, j] = row.plane.map(Number);
+    if (![i, j].every((axis) => Number.isInteger(axis) && axis >= 0 && axis < dimension)) {
+      throw new Error(`${name} references an axis outside dimension ${dimension}.`);
+    }
+    if (row.type === "rotation") {
+      if (i === j) throw new Error(`${name} is not a plane rotation.`);
+      if (i > j) [i, j] = [j, i];
+      const key = `${i}:${j}`;
+      if (planes.has(key)) throw new Error(`${name} duplicates plane ${i + 1}–${j + 1}.`);
+      planes.add(key);
+    } else {
+      if (i !== j) throw new Error(`${name} is not an axis scale.`);
+      if (scaleAxes.has(i)) throw new Error(`${name} duplicates scale axis ${i + 1}.`);
+      scaleAxes.add(i);
+    }
+    const speed = Number(row.speed);
+    const angleDeg = Number(row.angleDeg);
+    if (!Number.isFinite(speed) || speed < -MAX_SPEED_RADIANS_PER_SECOND || speed > MAX_SPEED_RADIANS_PER_SECOND) {
+      throw new Error(`${name} speed exceeds the supported ±120°/s range.`);
+    }
+    if (!Number.isFinite(angleDeg)) throw new Error(`${name} Angle/Phase is invalid.`);
+    return { type: row.type, plane: [i, j], speed, angleDeg };
+  });
+}
+
 export function validateConfiguration(raw, structuresSchema, projectionsSchema) {
   if (!isObject(raw)) throw new Error("Preset configuration must be an object.");
   if (!isObject(raw.structure) || !structuresSchema[raw.structure.type]) {
@@ -96,42 +133,15 @@ export function validateConfiguration(raw, structuresSchema, projectionsSchema) 
   if (!Array.isArray(raw.transforms) || raw.transforms.length > dimension) {
     throw new Error(`Transforms must be an array with at most ${dimension} rows.`);
   }
-  const planes = new Set();
-  const scaleAxes = new Set();
-  const transforms = raw.transforms.map((row, index) => {
-    if (!isObject(row) || !["rotation", "scale"].includes(row.type)) {
-      throw new Error(`Transform ${index + 1} has an invalid type.`);
+  const transforms = validateTransformRows(raw.transforms, dimension, { allowScale: true, label: "Transform" });
+  // Absent in configurations saved before the slice frame could be rotated.
+  let sliceTransforms = [];
+  if (raw.sliceTransforms != null) {
+    if (!Array.isArray(raw.sliceTransforms) || raw.sliceTransforms.length > dimension) {
+      throw new Error(`Slice rotations must be an array with at most ${dimension} rows.`);
     }
-    if (!Array.isArray(row.plane) || row.plane.length !== 2) {
-      throw new Error(`Transform ${index + 1} has an invalid target.`);
-    }
-    let [i, j] = row.plane.map(Number);
-    if (![i, j].every((axis) => Number.isInteger(axis) && axis >= 0 && axis < dimension)) {
-      throw new Error(`Transform ${index + 1} references an axis outside dimension ${dimension}.`);
-    }
-    if (row.type === "rotation") {
-      if (i === j) throw new Error(`Transform ${index + 1} is not a plane rotation.`);
-      if (i > j) [i, j] = [j, i];
-      const key = `${i}:${j}`;
-      if (planes.has(key)) throw new Error(`Transform ${index + 1} duplicates plane ${i + 1}–${j + 1}.`);
-      planes.add(key);
-    } else {
-      if (i !== j) throw new Error(`Transform ${index + 1} is not an axis scale.`);
-      if (scaleAxes.has(i)) throw new Error(`Transform ${index + 1} duplicates scale axis ${i + 1}.`);
-      scaleAxes.add(i);
-    }
-    const speed = Number(row.speed);
-    const angleDeg = Number(row.angleDeg);
-    if (
-      !Number.isFinite(speed) ||
-      speed < -MAX_SPEED_RADIANS_PER_SECOND ||
-      speed > MAX_SPEED_RADIANS_PER_SECOND
-    ) {
-      throw new Error(`Transform ${index + 1} speed exceeds the supported ±120°/s range.`);
-    }
-    if (!Number.isFinite(angleDeg)) throw new Error(`Transform ${index + 1} Angle/Phase is invalid.`);
-    return { type: row.type, plane: [i, j], speed, angleDeg };
-  });
+    sliceTransforms = validateTransformRows(raw.sliceTransforms, dimension, { allowScale: false, label: "Slice rotation" });
+  }
 
   if (!Array.isArray(raw.position) || raw.position.length !== dimension) {
     throw new Error(`Position must contain exactly ${dimension} values.`);
@@ -211,6 +221,7 @@ export function validateConfiguration(raw, structuresSchema, projectionsSchema) 
     structure: { type: raw.structure.type, params: structureParams },
     projection: { method: raw.projection.method, params: projectionParams },
     transforms,
+    sliceTransforms,
     position,
     window: windowConfig,
     slice,
