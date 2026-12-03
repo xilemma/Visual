@@ -210,7 +210,7 @@ You only need to do this **once** (or again if you ever delete `.venv`).
 Every time you want to use the app, run:
 
 ```powershell
-.venv\Scripts\python run.py
+\Scripts\python run.py.venv
 ```
 
 You should see output ending in:
