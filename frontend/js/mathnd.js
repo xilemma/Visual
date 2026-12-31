@@ -137,6 +137,25 @@ export function applyStereographic(points, poleAxis, radius) {
   });
 }
 
+// Which side of each projection divide a point lies on, one bit per divide (0 = in front). A straight
+// triangle whose corners disagree crosses a singularity, so its projection is not a triangle at all.
+export function projectionSide(point, recipe, scratch) {
+  if (recipe.kind === "stereographic") {
+    const pole = recipe.pole_axis < 0 ? point.length - 1 : recipe.pole_axis;
+    return recipe.radius - point[pole] < 0 ? 1 : 0;
+  }
+  if (recipe.kind !== "perspective") return 0;
+  for (let i = 0; i < point.length; i++) scratch[i] = point[i];
+  let sides = 0;
+  for (let axis = point.length - 1; axis >= 3; axis--) {
+    const denominator = recipe.camera_distance - scratch[axis];
+    if (denominator < 0) sides |= 1 << axis;
+    const factor = recipe.camera_distance / denominator;
+    for (let a = 0; a < axis; a++) scratch[a] *= factor;
+  }
+  return sides;
+}
+
 export function applyProjection(points, recipe) {
   if (!points.length) return [];
   switch (recipe.kind) {
