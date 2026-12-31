@@ -1,4 +1,5 @@
-import { DEFAULT_FIELD, FIELD_LIMITS, FIELD_MODES, PALETTES, ZERO_PHASES, fitPlane } from "./color-field.js";
+import { DEFAULT_FIELD, FIELD_LIMITS, FIELD_MODES, PALETTES, PATTERN_COORDS, WHOLE_FIELDS, ZERO_PHASES, fitPlane } from "./color-field.js";
+import { PATTERNS } from "./pattern-field.js";
 import { DEFAULT_SURFACE, SURFACE_MODES } from "./surface.js";
 
 export const PRESET_SCHEMA_VERSION = 1;
@@ -112,21 +113,23 @@ function validateTransformRows(rows, dimension, { allowScale, label }) {
 }
 
 function validateField(raw, dimension) {
-  // Absent in presets/sessions saved before colour fields existed -- default to the coordinate gradient.
-  const source = raw ?? DEFAULT_FIELD;
-  if (!isObject(source)) throw new Error("Preset colour-field configuration is invalid.");
+  // Settings absent from older presets/sessions take their defaults, so those without any load as the gradient.
+  if (raw != null && !isObject(raw)) throw new Error("Preset colour-field configuration is invalid.");
+  const source = { ...DEFAULT_FIELD, ...raw };
   if (!FIELD_MODES.includes(source.mode)) throw new Error("Preset colour-field mode is invalid.");
   if (!Object.hasOwn(PALETTES, source.palette)) throw new Error("Preset colour palette is invalid.");
+  if (!Object.hasOwn(PATTERNS, source.pattern)) throw new Error("Preset pattern is invalid.");
+  if (!PATTERN_COORDS.includes(source.coords)) throw new Error("Preset pattern coordinates are invalid.");
   const field = {};
   for (const name of Object.keys(DEFAULT_FIELD)) {
     const value = source[name];
-    if (name === "planeA" || name === "planeB") {
-      if (value !== null && !fitPlane(value, Number.MAX_SAFE_INTEGER)) throw new Error("Preset seed rotation plane is invalid.");
+    if (name === "planeA" || name === "planeB" || name === "patternPlane") {
+      if (value !== null && !fitPlane(value, Number.MAX_SAFE_INTEGER)) throw new Error(`Preset colour-field ${name} is invalid.`);
       field[name] = fitPlane(value, dimension);
     } else if (FIELD_LIMITS[name]) {
       const [low, high] = FIELD_LIMITS[name];
       const number = Number(value);
-      const whole = name === "seeds" || name === "randomSeed";
+      const whole = WHOLE_FIELDS.includes(name);
       if (!(number >= low && number <= high) || (whole && !Number.isInteger(number))) {
         throw new Error(`Preset colour-field ${name} must be ${whole ? "a whole number " : ""}from ${low} to ${high}.`);
       }
@@ -135,7 +138,7 @@ function validateField(raw, dimension) {
       field[name] = value;
     }
   }
-  const phases = raw?.phases ?? ZERO_PHASES;
+  const phases = { ...ZERO_PHASES, ...raw?.phases };
   field.phases = {};
   for (const name of Object.keys(ZERO_PHASES)) {
     field.phases[name] = Number(phases[name]);

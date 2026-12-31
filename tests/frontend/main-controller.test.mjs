@@ -713,7 +713,7 @@ test("loading a preset restores its colour field and phases paused, and Resume a
   const cells = preset("c", "Cells", 2);
   cells.configuration.field = {
     ...colorFieldModule.DEFAULT_FIELD, mode: "mobius", seeds: 30, palette: "pastel", softness: 0,
-    phases: { angleA: 1, angleB: -1, phase: 0.5 },
+    phases: { angleA: 1, angleB: -1, phase: 0.5, flow: 2 },
   };
   const rig = await controller({ presets: [cells] });
   const pause = rig.byId("field-pause-btn");
@@ -726,5 +726,5 @@ test("loading a preset restores its colour field and phases paused, and Resume a
   await pause.dispatch("click");
   assert.equal(rig.viewer.fieldRunning, true);
   await rig.byId("field-reset-btn").dispatch("click");
-  assert.deepEqual(rig.viewer.getFieldPhases(), { angleA: 0, angleB: 0, phase: 0 });
+  assert.deepEqual(rig.viewer.getFieldPhases(), { angleA: 0, angleB: 0, phase: 0, flow: 0 });
 });

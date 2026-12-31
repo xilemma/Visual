@@ -1,4 +1,5 @@
 import { CellField, DEFAULT_FIELD, ZERO_PHASES, advancePhases } from "./color-field.js";
+import { PatternField } from "./pattern-field.js";
 import { applyRotations, translate, windowFilter, applyProjection } from "./mathnd.js";
 import { computeSection, flattenHalfspaces, sliceMesh, transformHalfspaces } from "./slicer.js";
 import { DEFAULT_SURFACE, circumradius, surfaceTriangles } from "./surface.js";
@@ -127,6 +128,7 @@ export class SceneCore {
     this.fieldPhases = { ...ZERO_PHASES }; // the field's own animation state, independent of the transforms
     this.fieldRunning = true;
     this._cells = new CellField();
+    this._patterns = new PatternField();
     this._fieldStateListener = null;
     this._lastFieldStateEmit = null;
     this._structureVersion = 0;
@@ -186,7 +188,7 @@ export class SceneCore {
   }
 
   setFieldPhases(phases) {
-    this.fieldPhases = { ...phases };
+    this.fieldPhases = { ...ZERO_PHASES, ...phases };
   }
 
   getFieldPhases() {
@@ -205,6 +207,7 @@ export class SceneCore {
   /** The cell sampler for the current frame, or null for the coordinate gradient. */
   colorField() {
     if (this.field.mode === "gradient" || !this.basePoints.length) return null;
+    if (this.field.mode === "pattern") return this._patterns.prepare(this.mesh, this.surfaceRadius, this.field, this.fieldPhases);
     return this._cells.prepare(this.basePoints, this.surfaceRadius, this.field, this.fieldPhases);
   }
 

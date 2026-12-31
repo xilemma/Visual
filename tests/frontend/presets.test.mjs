@@ -50,7 +50,9 @@ const saved = () => ({
   field: {
     mode: "mobius", seeds: 20, randomSeed: 7, softness: 0, lambdaMin: 0.5, lambdaMax: 2, muMin: -0.4, muMax: 0,
     palette: "jewel", planeA: [0, 4], speedA: -30, planeB: null, speedB: 0, amplitude: 0.5, frequency: 0.25,
-    phases: { angleA: 1.25, angleB: -0.5, phase: 2 },
+    pattern: "mosaic", coords: "ambient", patternPlane: [1, 4], freqM: 6, freqN: 0, twist: -2.5, contrast: 0.5,
+    flow: -0.5, spread: 0.75, growth: 2, turn: -90, weighting: 1, phaseShift: -45,
+    phases: { angleA: 1.25, angleB: -0.5, phase: 2, flow: 0.75 },
   },
   view: { position: [2.6, 2, 3.4], target: [0, 0, 0] },
   paused: true,
@@ -207,7 +209,7 @@ test("configurations saved before colour fields existed load as the coordinate g
   delete legacy.field;
   const { field } = validate(legacy);
   assert.equal(field.mode, "gradient");
-  assert.deepEqual(field.phases, { angleA: 0, angleB: 0, phase: 0 });
+  assert.deepEqual(field.phases, { angleA: 0, angleB: 0, phase: 0, flow: 0 });
 });
 
 test("invalid colour-field settings are rejected, and a seed plane outside the dimension is switched off", () => {

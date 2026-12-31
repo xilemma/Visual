@@ -509,6 +509,46 @@ overlapping pose.
 While an exact cross-section is shown, the surface dims with the rest of the
 object according to the shadow (ghost) setting.
 
+### Colour fields — `#field-mode-select`
+
+| Mode | What it colours |
+|---|---|
+| Coordinate gradient | One coordinate on the blue–grey–red scale above. |
+| Voronoi cells | The nearest of 2–64 seeds placed on the surface in N-D. |
+| Möbius–Voronoi cells | The same seeds with oscillating weights, `D = λ|x − p|² − μ`. |
+| Procedural pattern | A periodic, spiral or cellular function, below. |
+
+Cell and pattern colours advance on their own clock. **Pause colours** and **Reset colours** do not touch the N-D
+transforms. **Rotation 1/2** turn the seeds, or an ambient pattern, independently of the surface.
+
+**Anchored to.** *The surface (u, v)* paints the pattern on the manifold. Harmonic patterns use `u` and `v` directly;
+spiral patterns use the chart `z = sin u + i·cos v`, which closes on both surfaces and so shows four copies of each
+centre region. *N-D space* reads two coordinates chosen by **Pattern plane** (default X–Z, because X–Y has constant
+radius on the Clifford torus and a spiral there collapses into stripes).
+
+| Pattern | Function | Settings besides contrast, φ and Hz |
+|---|---|---|
+| Parallel bands | `cos(Ms − φ)` | M |
+| Helical bands | `cos(Ms + Nt − φ)` | M, N |
+| Checkerboard | `cos(Ms − φ)·cos(Nt)` | M, N |
+| Intersecting waves | `cos(Ms − φ) + cos(Nt + φ)` | M, N |
+| Harmonic interference | three waves in crossing directions | M, N |
+| Rosettes | `cos(M·arg z)·cos(Nπ|z| − φ)` | M, N |
+| Logarithmic spiral | `cos(M·arg z − k·log|z| − φ)` | M, twist `k` |
+| Dual-centre spiral | the same for `w = (z − a)/(z − b)` | M, twist, separation |
+| Log-polar mosaic | Voronoi cells in `(arg w, log|w|)`, so each ring is the last scaled by the growth factor | M, growth, turn, separation |
+| Loxodromic cells | Möbius–Voronoi cells in the `z` plane around seeds `wₖ = growthᵏ·exp(ik·turn)` carried back from `w` | M, growth, turn, separation, weighting |
+
+**φ** is a fixed phase in degrees; **Hz** is how fast the pattern moves (negative runs backwards). Softness sets the
+width of the edges, contrast how dark the troughs are. Loxodromic weighting 0 is ordinary Euclidean Voronoi.
+
+**Klein bottle.** Its seam glues `(u + 2π, v)` to `(u, −v)`, so intrinsic harmonic waves are averaged with their
+mirror image in `v`. True helical bands cannot close on it.
+
+**Resolution.** Colour is computed per vertex and interpolated across faces. Raise the grid towards 80×80 for spiral
+and cellular patterns; fine detail near spiral centres stays blocky even there. Broad harmonic patterns look good
+at much lower resolutions.
+
 ## N-D transforms
 
 Middle part of `#projection-panel` (`#rotation-controls`,

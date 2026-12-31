@@ -8,6 +8,7 @@ import numpy as np
 
 from .common import (
     StructureResult,
+    grid_parameters,
     require_float_range,
     require_int_range,
     twisted_grid_mesh_edges,
@@ -43,7 +44,8 @@ def generate(dimension: int, params: dict) -> StructureResult:
         points=pts,
         edges=edges,
         labels=labels,
-        mesh={"kind": "surface", "triangles": twisted_grid_mesh_triangles(res_u, res_v)},
+        mesh={"kind": "surface", "triangles": twisted_grid_mesh_triangles(res_u, res_v),
+              "parameters": grid_parameters(res_u, res_v), "flip_v": True},
         meta={
             "resolution_u": res_u,
             "resolution_v": res_v,

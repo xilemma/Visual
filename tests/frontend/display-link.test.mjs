@@ -713,13 +713,13 @@ test("the colour field reaches the display, which owns its clock and returns exa
   rig.host.setScene(POINTS.map((p) => p.slice()), EDGES, null, RECIPE, null, { kind: "surface", triangles: [[0, 1, 2]] });
   rig.host.setSurfaceOptions({ mode: "surface" });
   rig.host.setFieldOptions({ mode: "mobius", seeds: 9 });
-  rig.host.setFieldPhases({ angleA: 1, angleB: 2, phase: 3 });
+  rig.host.setFieldPhases({ angleA: 1, angleB: 2, phase: 3, flow: 4 });
   rig.host.detach();
   rig.endpoint.windowId = popupWindowId(rig);
   rig.endpoint.start();
   rig.bus.flush();
   assert.deepEqual(rig.remote.field, rig.local.field);
-  assert.deepEqual(rig.remote.getFieldPhases(), { angleA: 1, angleB: 2, phase: 3 });
+  assert.deepEqual(rig.remote.getFieldPhases(), { angleA: 1, angleB: 2, phase: 3, flow: 4 });
 
   driveDisplay(rig, 1056);
   assert.ok(rig.remote.getFieldPhases().angleA > 1);
@@ -730,5 +730,5 @@ test("the colour field reaches the display, which owns its clock and returns exa
 
   rig.host.resetFieldAnimation();
   rig.bus.flush();
-  assert.deepEqual(rig.remote.getFieldPhases(), { angleA: 0, angleB: 0, phase: 0 });
+  assert.deepEqual(rig.remote.getFieldPhases(), { angleA: 0, angleB: 0, phase: 0, flow: 0 });
 });

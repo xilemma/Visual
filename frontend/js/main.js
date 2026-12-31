@@ -60,6 +60,14 @@ const els = {
   surfaceColorAxisField: document.getElementById("surface-color-axis-field"),
 
   fieldMode: document.getElementById("field-mode-select"),
+  seedControls: document.getElementById("seed-controls"),
+  patternControls: document.getElementById("pattern-controls"),
+  fieldPattern: document.getElementById("field-pattern-select"),
+  fieldCoords: document.getElementById("field-coords-select"),
+  patternNoParameters: document.getElementById("pattern-no-parameters"),
+  patternPlaneField: document.getElementById("pattern-plane-field"),
+  fieldPatternPlane: document.getElementById("field-pattern-plane-select"),
+  fieldSpinControls: document.getElementById("field-spin-controls"),
   cellControls: document.getElementById("cell-controls"),
   mobiusControls: document.getElementById("mobius-controls"),
   fieldRandomSeed: document.getElementById("field-random-seed"),
@@ -325,11 +333,36 @@ const fieldSliders = {
   speedB: fieldSlider("speed-b", "speedB", whole),
   amplitude: fieldSlider("amplitude", "amplitude", twoPlaces),
   frequency: fieldSlider("frequency", "frequency", twoPlaces),
+  freqM: fieldSlider("freq-m", "freqM", whole),
+  freqN: fieldSlider("freq-n", "freqN", whole),
+  twist: fieldSlider("twist", "twist", twoPlaces),
+  growth: fieldSlider("growth", "growth", twoPlaces),
+  turn: fieldSlider("turn", "turn", whole),
+  spread: fieldSlider("spread", "spread", twoPlaces),
+  weighting: fieldSlider("weighting", "weighting", twoPlaces),
+  contrast: fieldSlider("contrast", "contrast", twoPlaces),
+  phaseShift: fieldSlider("phase-shift", "phaseShift", whole),
+  flow: fieldSlider("flow", "flow", twoPlaces),
+};
+
+// Which of the shape sliders each pattern reads; contrast, phase and flow apply to all of them.
+const PATTERN_SHAPE_ROWS = ["freq-m", "freq-n", "twist", "growth", "turn", "spread", "weighting"];
+const PATTERN_SETTINGS = {
+  bands: ["freq-m"],
+  helix: ["freq-m", "freq-n"],
+  checker: ["freq-m", "freq-n"],
+  waves: ["freq-m", "freq-n"],
+  interference: ["freq-m", "freq-n"],
+  rosette: ["freq-m", "freq-n"],
+  spiral: ["freq-m", "twist"],
+  dual: ["freq-m", "twist", "spread"],
+  mosaic: ["freq-m", "growth", "turn", "spread"],
+  loxodrome: ["freq-m", "growth", "turn", "spread", "weighting"],
 };
 
 // The chosen seed planes outlive a dimension that lacks them, so they return when it comes back.
-const seedPlanes = { planeA: DEFAULT_FIELD.planeA, planeB: DEFAULT_FIELD.planeB };
-const seedPlaneSelects = { planeA: els.fieldPlaneA, planeB: els.fieldPlaneB };
+const seedPlanes = { planeA: DEFAULT_FIELD.planeA, planeB: DEFAULT_FIELD.planeB, patternPlane: DEFAULT_FIELD.patternPlane };
+const seedPlaneSelects = { planeA: els.fieldPlaneA, planeB: els.fieldPlaneB, patternPlane: els.fieldPatternPlane };
 
 function addOption(select, value, text) {
   const option = document.createElement("option");
@@ -342,11 +375,11 @@ function fillSeedPlanes() {
   const label = (axis) => AXIS_NAMES[axis] ?? String(axis + 1);
   for (const [key, select] of Object.entries(seedPlaneSelects)) {
     select.innerHTML = "";
-    addOption(select, "off", "Off");
+    if (key !== "patternPlane") addOption(select, "off", "Off");
     for (let i = 0; i < currentDimension; i++) {
       for (let j = i + 1; j < currentDimension; j++) addOption(select, `${i},${j}`, `${label(i)}–${label(j)}`);
     }
-    select.value = fitPlane(seedPlanes[key], currentDimension)?.join(",") ?? "off";
+    select.value = fitPlane(seedPlanes[key], currentDimension)?.join(",") ?? (key === "patternPlane" ? "0,1" : "off");
   }
 }
 
@@ -357,6 +390,11 @@ function readFieldControls() {
   return {
     ...values,
     seeds: Math.round(values.seeds),
+    freqM: Math.round(values.freqM),
+    freqN: Math.round(values.freqN),
+    pattern: els.fieldPattern.value,
+    coords: els.fieldCoords.value,
+    patternPlane: fitPlane(seedPlanes.patternPlane, currentDimension),
     mode: els.fieldMode.value,
     randomSeed: Number.isInteger(typed) && typed >= low && typed <= high ? typed : DEFAULT_FIELD.randomSeed,
     palette: els.fieldPalette.value,
@@ -367,11 +405,14 @@ function readFieldControls() {
 
 function writeFieldControls(field) {
   els.fieldMode.value = field.mode;
+  els.fieldPattern.value = field.pattern;
+  els.fieldCoords.value = field.coords;
   els.fieldRandomSeed.value = String(field.randomSeed);
   els.fieldPalette.value = field.palette;
   for (const [name, slider] of Object.entries(fieldSliders)) slider.set(field[name]);
   seedPlanes.planeA = field.planeA;
   seedPlanes.planeB = field.planeB;
+  seedPlanes.patternPlane = field.patternPlane;
   fillSeedPlanes();
 }
 
@@ -410,6 +451,17 @@ function applySurfaceState() {
   els.surfaceScale.hidden = !drawn || cells;
   els.cellControls.hidden = !cells;
   els.mobiusControls.hidden = field.mode !== "mobius";
+  const patterned = field.mode === "pattern";
+  const parameterised = Boolean(localViewer.mesh?.parameters);
+  const ambient = field.coords === "ambient" || !parameterised;
+  els.seedControls.hidden = patterned;
+  els.patternControls.hidden = !patterned;
+  els.patternNoParameters.hidden = parameterised || field.coords !== "intrinsic";
+  els.patternPlaneField.hidden = !ambient;
+  els.fieldSpinControls.hidden = patterned && !ambient;
+  for (const id of PATTERN_SHAPE_ROWS) {
+    document.getElementById(`pattern-row-${id}`).hidden = !PATTERN_SETTINGS[field.pattern]?.includes(id);
+  }
   if (drawn) {
     const radius = viewer.surfaceRadius.toFixed(2);
     els.surfaceScaleMin.textContent = `\u2212${radius}`;
@@ -1212,7 +1264,7 @@ async function init() {
   els.sliceGhost.addEventListener("input", applySliceState);
   els.surfaceMode.addEventListener("change", applySurfaceState);
   els.surfaceColorAxis.addEventListener("change", applySurfaceState);
-  for (const control of [els.fieldMode, els.fieldPalette]) control.addEventListener("change", applySurfaceState);
+  for (const control of [els.fieldMode, els.fieldPalette, els.fieldPattern, els.fieldCoords]) control.addEventListener("change", applySurfaceState);
   els.fieldRandomSeed.addEventListener("input", applySurfaceState);
   for (const [key, select] of Object.entries(seedPlaneSelects)) {
     select.addEventListener("change", () => {

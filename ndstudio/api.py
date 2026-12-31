@@ -52,6 +52,9 @@ def generate(req: GenerateRequest) -> GenerateResponse:
     if result.mesh is not None:
         triangles = result.mesh.get("triangles")
         mesh = {"kind": result.mesh["kind"], "triangles": None if triangles is None else [list(t) for t in triangles]}
+        for key in ("parameters", "flip_v"):
+            if key in result.mesh:
+                mesh[key] = result.mesh[key]
 
     return GenerateResponse(
         points=result.points.tolist(),

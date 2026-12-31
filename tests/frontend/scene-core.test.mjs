@@ -308,8 +308,8 @@ test("the colour field has its own clock, which only advances while cells are be
   assert.deepEqual(scene.getFieldPhases(), moved);
 
   scene.resetFieldAnimation();
-  assert.deepEqual(scene.getFieldPhases(), { angleA: 0, angleB: 0, phase: 0 });
+  assert.deepEqual(scene.getFieldPhases(), { angleA: 0, angleB: 0, phase: 0, flow: 0 });
   scene.setFieldPhases(moved);
   scene.setStructure(POINTS.map((p) => p.slice()), EDGES, null);
-  assert.deepEqual(scene.getFieldPhases(), { angleA: 0, angleB: 0, phase: 0 }, "a new structure starts over");
+  assert.deepEqual(scene.getFieldPhases(), { angleA: 0, angleB: 0, phase: 0, flow: 0 }, "a new structure starts over");
 });

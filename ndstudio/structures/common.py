@@ -109,6 +109,11 @@ def grid_mesh_triangles(
     return triangles
 
 
+def grid_parameters(res_u: int, res_v: int) -> list[list[float]]:
+    """(u, v) angles of each grid vertex, in the same order as the grid meshes."""
+    return [[2 * np.pi * i / res_u, 2 * np.pi * j / res_v] for i in range(res_u) for j in range(res_v)]
+
+
 def twisted_grid_mesh_triangles(res_u: int, res_v: int) -> list[tuple[int, int, int]]:
     """Triangles for the Klein-bottle grid, whose u seam joins (res_u-1, j) to (0, -j mod res_v)."""
     triangles = grid_mesh_triangles(res_u, res_v, wrap_u=False, wrap_v=True)

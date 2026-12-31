@@ -1,7 +1,9 @@
 // Colour fields over N-D surface points. Pure mathematics and palettes: no shading, mesh topology or rendering.
 // A sampler is anything with sample(point, out, offset), which writes linear-light RGB for one point.
 
-export const FIELD_MODES = ["gradient", "voronoi", "mobius"];
+export const FIELD_MODES = ["gradient", "voronoi", "mobius", "pattern"];
+export const PATTERN_COORDS = ["intrinsic", "ambient"];
+export const WHOLE_FIELDS = ["seeds", "randomSeed", "freqM", "freqN"];
 export const MIN_SEEDS = 2;
 export const MAX_SEEDS = 64;
 
@@ -18,6 +20,16 @@ export const FIELD_LIMITS = Object.freeze({
   speedB: [-90, 90],
   amplitude: [0, 1],
   frequency: [0, 2],
+  freqM: [1, 12],
+  freqN: [0, 12],
+  twist: [-12, 12],
+  contrast: [0, 1],
+  phaseShift: [-180, 180],
+  flow: [-2, 2],
+  spread: [0.1, 1.5],
+  growth: [1.15, 3],
+  turn: [-180, 180],
+  weighting: [0, 1],
 });
 
 export const DEFAULT_FIELD = Object.freeze({
@@ -36,9 +48,22 @@ export const DEFAULT_FIELD = Object.freeze({
   speedB: 7,
   amplitude: 0.35, // weight oscillation, Mobius mode only
   frequency: 0.15, // Hz
+  pattern: "dual", // the rest apply to procedural patterns, see pattern-field.js
+  coords: "intrinsic",
+  patternPlane: Object.freeze([0, 2]), // ambient mode reads these two axes
+  freqM: 3,
+  freqN: 2,
+  twist: 4,
+  contrast: 0.85,
+  phaseShift: 0, // degrees, added to the flow phase
+  flow: 0.15, // Hz
+  spread: 0.5,
+  growth: 1.35,
+  turn: 40, // degrees
+  weighting: 0.5,
 });
 
-export const ZERO_PHASES = Object.freeze({ angleA: 0, angleB: 0, phase: 0 });
+export const ZERO_PHASES = Object.freeze({ angleA: 0, angleB: 0, phase: 0, flow: 0 });
 
 // Diverging scale for a signed coordinate: negative, zero, positive (sRGB).
 export const COLOR_STOPS = ["#3987e5", "#a3a29c", "#e66767"];
@@ -103,6 +128,15 @@ export function seedColor(name, index, out = [0, 0, 0], offset = 0) {
   return out;
 }
 
+/** `steps` linear-light RGB entries once round a palette's colours, for hues that wrap. */
+export function paletteLoop(name, steps) {
+  const colors = (PALETTES[name] ?? PALETTES[DEFAULT_FIELD.palette]).colors.map(srgb);
+  const stops = [...colors, colors[0]];
+  const loop = new Float32Array(steps * 3);
+  for (let i = 0; i < steps; i++) along(stops, i / steps, loop, 3 * i);
+  return loop;
+}
+
 /** mulberry32: a small reproducible generator of numbers in [0, 1). */
 export function randomStream(seed) {
   let state = seed >>> 0;
@@ -150,8 +184,8 @@ const clampTo = (value, [low, high], fallback) => (Number.isFinite(value) ? Math
 export function sanitizeField(options) {
   const field = { ...DEFAULT_FIELD, ...options };
   for (const [name, limits] of Object.entries(FIELD_LIMITS)) field[name] = clampTo(Number(field[name]), limits, DEFAULT_FIELD[name]);
-  field.seeds = Math.round(field.seeds);
-  field.randomSeed = Math.round(field.randomSeed);
+  for (const name of WHOLE_FIELDS) field[name] = Math.round(field[name]);
+  if (!PATTERN_COORDS.includes(field.coords)) field.coords = DEFAULT_FIELD.coords;
   if (!FIELD_MODES.includes(field.mode)) field.mode = DEFAULT_FIELD.mode;
   if (!Object.hasOwn(PALETTES, field.palette)) field.palette = DEFAULT_FIELD.palette;
   return field;
@@ -172,6 +206,7 @@ export function advancePhases(phases, options, dt) {
     angleA: wrap(phases.angleA + (options.speedA * Math.PI * dt) / 180),
     angleB: wrap(phases.angleB + (options.speedB * Math.PI * dt) / 180),
     phase: wrap(phases.phase + TAU * options.frequency * dt),
+    flow: wrap((phases.flow ?? 0) + TAU * options.flow * dt),
   };
 }
 

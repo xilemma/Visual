@@ -118,6 +118,7 @@
           <option value="gradient">Coordinate gradient</option>
           <option value="voronoi">Voronoi cells</option>
           <option value="mobius">Möbius–Voronoi cells</option>
+          <option value="pattern">Procedural pattern</option>
         </select>
       </div>
       <div id="surface-color-axis-field" class="field">
@@ -129,10 +130,16 @@
         <div class="color-scale-labels"><span id="surface-scale-min"></span><span id="surface-scale-mid"></span><span id="surface-scale-max"></span></div>
       </div>
       <div id="cell-controls" hidden>
+        <div id="seed-controls">
         <div class="position-row">
           <span class="position-axis-label">Seeds</span>
           <input type="range" id="field-seeds-slider" min="2" max="64" step="1" value="12" aria-label="Number of seeds" data-tooltip="Number of cells. Adding seeds keeps the earlier ones where they were." />
           <input type="number" id="field-seeds-number" min="2" max="64" step="1" value="12" aria-label="Number of seeds, typed" />
+        </div>
+        <div class="field">
+          <label for="field-random-seed" data-tooltip="The same number always places the same seeds and weights on a given mesh.">Random seed</label>
+          <input type="number" id="field-random-seed" min="0" max="999999" step="1" value="1" />
+        </div>
         </div>
         <div class="position-row">
           <span class="position-axis-label">Soft</span>
@@ -140,15 +147,95 @@
           <input type="number" id="field-softness-number" min="0" max="1" step="0.01" value="0.06" aria-label="Gradient softness, typed" />
         </div>
         <div class="field">
-          <label for="field-random-seed" data-tooltip="The same number always places the same seeds and weights on a given mesh.">Random seed</label>
-          <input type="number" id="field-random-seed" min="0" max="999999" step="1" value="1" />
-        </div>
-        <div class="field">
           <label for="field-palette-select">Palette</label>
           <select id="field-palette-select"></select>
         </div>
+        <div id="pattern-controls" hidden>
+          <div class="field">
+            <label for="field-pattern-select">Pattern</label>
+            <select id="field-pattern-select">
+            <optgroup label="Harmonic">
+              <option value="bands">Parallel bands</option>
+              <option value="helix">Helical bands</option>
+              <option value="checker">Checkerboard</option>
+              <option value="waves">Intersecting waves</option>
+              <option value="interference">Harmonic interference</option>
+              <option value="rosette">Rosettes</option>
+            </optgroup>
+            <optgroup label="Spiral">
+              <option value="spiral">Logarithmic spiral</option>
+              <option value="dual">Dual-centre spiral</option>
+              <option value="mosaic">Log-polar mosaic</option>
+              <option value="loxodrome">Loxodromic cells</option>
+            </optgroup>
+            </select>
+          </div>
+          <div class="field">
+            <label for="field-coords-select" data-tooltip="Intrinsic patterns are painted onto the surface and travel with it. Ambient patterns fill N-D space and the surface moves through them.">Anchored to</label>
+            <select id="field-coords-select">
+              <option value="intrinsic">The surface (u, v)</option>
+              <option value="ambient">N-D space</option>
+            </select>
+          </div>
+          <div id="pattern-no-parameters" class="hint-text" hidden>No surface parameters were received, so N-D space is used. Restart the server and generate again.</div>
+          <div id="pattern-plane-field" class="field">
+            <label for="field-pattern-plane-select">Pattern plane</label>
+            <select id="field-pattern-plane-select"></select>
+          </div>
+          <div id="pattern-row-freq-m" class="position-row">
+            <span class="position-axis-label">m</span>
+            <input type="range" id="field-freq-m-slider" min="1" max="12" step="1" value="3" aria-label="Frequency m" data-tooltip="Waves along u, spiral arms, or cells per ring. Fine detail breaks up above about a quarter of the mesh resolution, so raise the resolution for high values." />
+            <input type="number" id="field-freq-m-number" min="1" max="12" step="1" value="3" aria-label="Frequency m, typed" />
+          </div>
+          <div id="pattern-row-freq-n" class="position-row">
+            <span class="position-axis-label">n</span>
+            <input type="range" id="field-freq-n-slider" min="0" max="12" step="1" value="2" aria-label="Frequency n" data-tooltip="Waves along v." />
+            <input type="number" id="field-freq-n-number" min="0" max="12" step="1" value="2" aria-label="Frequency n, typed" />
+          </div>
+          <div id="pattern-row-twist" class="position-row">
+            <span class="position-axis-label">k</span>
+            <input type="range" id="field-twist-slider" min="-12" max="12" step="0.5" value="4" aria-label="Spiral twist" data-tooltip="How tightly the spiral winds: arg(w) - k log|w|. Zero gives straight spokes." />
+            <input type="number" id="field-twist-number" min="-12" max="12" step="0.5" value="4" aria-label="Spiral twist, typed" />
+          </div>
+          <div id="pattern-row-growth" class="position-row">
+            <span class="position-axis-label">ρ</span>
+            <input type="range" id="field-growth-slider" min="1.15" max="3" step="0.05" value="1.35" aria-label="Ring growth factor" data-tooltip="Each ring of cells is this many times the size of the one inside it." />
+            <input type="number" id="field-growth-number" min="1.15" max="3" step="0.05" value="1.35" aria-label="Ring growth factor, typed" />
+          </div>
+          <div id="pattern-row-turn" class="position-row">
+            <span class="position-axis-label">θ°</span>
+            <input type="range" id="field-turn-slider" min="-180" max="180" step="1" value="40" aria-label="Turn per ring" data-tooltip="How far each ring is turned from the last, which sets the spiral of the cells." />
+            <input type="number" id="field-turn-number" min="-180" max="180" step="1" value="40" aria-label="Turn per ring, typed" />
+          </div>
+          <div id="pattern-row-spread" class="position-row">
+            <span class="position-axis-label">a, b</span>
+            <input type="range" id="field-spread-slider" min="0.1" max="1.5" step="0.05" value="0.5" aria-label="Centre separation" data-tooltip="Half the distance between the two spiral centres." />
+            <input type="number" id="field-spread-number" min="0.1" max="1.5" step="0.05" value="0.5" aria-label="Centre separation, typed" />
+          </div>
+          <div id="pattern-row-weighting" class="position-row">
+            <span class="position-axis-label">λ</span>
+            <input type="range" id="field-weighting-slider" min="0" max="1" step="0.05" value="0.5" aria-label="Möbius weighting" data-tooltip="0 is ordinary Voronoi. 1 weights each seed by its own scale, so cells keep their shape down into the centres." />
+            <input type="number" id="field-weighting-number" min="0" max="1" step="0.05" value="0.5" aria-label="Möbius weighting, typed" />
+          </div>
+          <div id="pattern-row-contrast" class="position-row">
+            <span class="position-axis-label">Con</span>
+            <input type="range" id="field-contrast-slider" min="0" max="1" step="0.05" value="0.85" aria-label="Pattern contrast" data-tooltip="How dark the troughs and cell boundaries are." />
+            <input type="number" id="field-contrast-number" min="0" max="1" step="0.05" value="0.85" aria-label="Pattern contrast, typed" />
+          </div>
+          <div id="pattern-row-phase-shift" class="position-row">
+            <span class="position-axis-label">φ</span>
+            <input type="range" id="field-phase-shift-slider" min="-180" max="180" step="1" value="0" aria-label="Pattern phase in degrees" data-tooltip="Slides the pattern along itself by a fixed amount, in degrees of its cycle." />
+            <input type="number" id="field-phase-shift-number" min="-180" max="180" step="1" value="0" aria-label="Pattern phase in degrees, typed" />
+          </div>
+          <div id="pattern-row-flow" class="position-row">
+            <span class="position-axis-label">Hz</span>
+            <input type="range" id="field-flow-slider" min="-2" max="2" step="0.01" value="0.15" aria-label="Pattern flow speed" data-tooltip="How fast the pattern moves along itself. Negative runs backwards." />
+            <input type="number" id="field-flow-number" min="-2" max="2" step="0.01" value="0.15" aria-label="Pattern flow speed, typed" />
+          </div>
+        </div>
+        <div id="field-spin-controls">
         <div class="field">
-          <label for="field-plane-a-select" data-tooltip="Seeds rotate about the origin in this N-D plane, independently of the N-D transforms.">Seed rotation 1</label>
+          <label for="field-plane-a-select" data-tooltip="Seeds, or an ambient pattern, rotate in this N-D plane independently of the N-D transforms.">Rotation 1</label>
           <select id="field-plane-a-select"></select>
         </div>
         <div class="position-row">
@@ -157,13 +244,14 @@
           <input type="number" id="field-speed-a-number" min="-90" max="90" step="1" value="12" aria-label="First seed rotation speed, typed" />
         </div>
         <div class="field">
-          <label for="field-plane-b-select" data-tooltip="A second, independent seed rotation. With two disjoint planes the seeds make a double rotation.">Seed rotation 2</label>
+          <label for="field-plane-b-select" data-tooltip="A second, independent seed rotation. With two disjoint planes the seeds make a double rotation.">Rotation 2</label>
           <select id="field-plane-b-select"></select>
         </div>
         <div class="position-row">
           <span class="position-axis-label">°/s</span>
           <input type="range" id="field-speed-b-slider" min="-90" max="90" step="1" value="7" aria-label="Second seed rotation speed" />
           <input type="number" id="field-speed-b-number" min="-90" max="90" step="1" value="7" aria-label="Second seed rotation speed, typed" />
+        </div>
         </div>
         <div id="mobius-controls">
           <div class="position-row">
@@ -198,8 +286,8 @@
           </div>
         </div>
         <div class="position-toolbar">
-          <button id="field-pause-btn" aria-pressed="false" data-tooltip="Holds the seeds and weights where they are. N-D transforms have their own Pause.">&#9208; Pause colours</button>
-          <button id="field-reset-btn" data-tooltip="Returns the seeds and weights to their starting state.">Reset colours</button>
+          <button id="field-pause-btn" aria-pressed="false" data-tooltip="Holds the seeds, weights and pattern where they are. N-D transforms have their own Pause.">&#9208; Pause colours</button>
+          <button id="field-reset-btn" data-tooltip="Returns the seeds, weights and pattern to their starting state.">Reset colours</button>
         </div>
       </div>
 

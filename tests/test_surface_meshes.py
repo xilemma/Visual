@@ -52,3 +52,12 @@ def test_hopf_fibers_are_marked_as_curves_and_resolution_can_exceed_forty():
     assert big.points.shape == (6400, 4)
     with pytest.raises(ValueError):
         generate_structure("clifford_torus", 4, {"resolution_u": 81})
+
+
+@pytest.mark.parametrize("key, flipped", [("clifford_torus", False), ("klein_bottle", True)])
+def test_mesh_parameters_follow_the_vertex_order(key, flipped):
+    result, _ = _surface(key, resolution_u=6, resolution_v=8)
+    parameters = np.asarray(result.mesh["parameters"])
+    assert parameters.shape == (48, 2)
+    np.testing.assert_allclose(parameters[9], [2 * np.pi / 6, 2 * np.pi / 8])
+    assert bool(result.mesh.get("flip_v")) is flipped

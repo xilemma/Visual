@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .common import StructureResult, grid_mesh_edges, grid_mesh_triangles, require_float_range, require_int_range
+from .common import StructureResult, grid_mesh_edges, grid_mesh_triangles, grid_parameters, require_float_range, require_int_range
 
 
 def generate(dimension: int, params: dict) -> StructureResult:
@@ -34,6 +34,7 @@ def generate(dimension: int, params: dict) -> StructureResult:
         points=pts,
         edges=edges,
         labels=labels,
-        mesh={"kind": "surface", "triangles": grid_mesh_triangles(res_u, res_v)},
+        mesh={"kind": "surface", "triangles": grid_mesh_triangles(res_u, res_v),
+              "parameters": grid_parameters(res_u, res_v)},
         meta={"resolution_u": res_u, "resolution_v": res_v, "radius": radius, "num_points": pts.shape[0]},
     )

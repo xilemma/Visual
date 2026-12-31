@@ -130,7 +130,7 @@ export class SurfaceBuffers {
         ? Math.abs(normals[o] * LIGHT[0] + normals[o + 1] * LIGHT[1] + normals[o + 2] * LIGHT[2]) / length
         : 0;
       const shade = 1 - strength * (1 - facing);
-      field.sample(points[k], this.colors, o);
+      field.sample(points[k], this.colors, o, v);
       for (let c = 0; c < 3; c++) this.colors[o + c] *= shade;
     }
   }

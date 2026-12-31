@@ -124,9 +124,9 @@ test("a prepared field reuses its arrays and seeds", () => {
 });
 
 test("phases advance at their own rates and stay wrapped", () => {
-  const options = { speedA: 90, speedB: -90, frequency: 0.5 };
+  const options = { speedA: 90, speedB: -90, frequency: 0.5, flow: 0.25 };
   const once = advancePhases(ZERO_PHASES, options, 1);
-  assert.ok(close([once.angleA, once.angleB, once.phase], [Math.PI / 2, 1.5 * Math.PI, Math.PI], 1e-12));
+  assert.ok(close([once.angleA, once.angleB, once.phase, once.flow], [Math.PI / 2, 1.5 * Math.PI, Math.PI, Math.PI / 2], 1e-12));
   const later = advancePhases(once, options, 1000);
   assert.ok(Object.values(later).every((v) => v >= 0 && v < 2 * Math.PI));
   assert.deepEqual(fitPlane([0, 3], 4), [0, 3]);
