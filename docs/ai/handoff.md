@@ -42,6 +42,16 @@ sent ended mid-sentence ("Use optional per-vertex parameter data where necessary
 Node 18, colour evaluation only, ms per frame at 40x40 / 80x80: harmonics and spirals under 0.4 / 1.5; mosaic
 0.8 / 3.4; loxodrome worst case (587 seeds) 1.2 / 5.2; 64 seed cells 1.4 / 5.4.
 
+Whole CPU frame with Mobius-Voronoi cells (rotating torus, Perspective; `computeFrame` plus surface update, no
+wireframe or GPU time), ms per frame:
+
+| Grid | Gradient | 2 seeds | 12 seeds | 32 seeds | 64 seeds |
+|---|---|---|---|---|---|
+| 40x40 | 0.3 | 0.4 | 0.6 | 1.0 | 1.6 |
+| 80x80 | 1.3 | 1.3 | 2.4 | 3.8 | 6.7 |
+
+At 144 Hz a frame is 6.9 ms, so 80x80 with 64 seeds is likely to drop below that rate; 60 Hz has ample room.
+
 ## Known issues
 - Neither colour fields nor patterns have been checked in the running app. Pattern images were only rendered
   offline in Node.
@@ -52,5 +62,6 @@ Node 18, colour evaluation only, ms per frame at 40x40 / 80x80: harmonics and sp
 - Older: Position controls may be confusing; browser verification of angle controls is pending.
 
 ## Exact next step
-The user restarts the server, generates a surface at a high resolution and tries Surface > Procedural pattern.
+The user starts the server, generates a Clifford torus and a Klein bottle at a high resolution, and checks Surface >
+Mobius-Voronoi cells and Procedural pattern during rotation.
 Then decide about a fragment shader. Nothing is pushed.
