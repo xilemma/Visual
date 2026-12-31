@@ -1,10 +1,10 @@
 // Shared vocabulary for the controller page (main.js) and the detached display page (display.js).
 // Messages travel over one same-origin BroadcastChannel as structured clones: plain data only, and unlike JSON, Infinity survives.
 
-// v2 adds the atomic setScene operation. Older open windows must not attach and
-// silently ignore it; reopening the named display loads this matching protocol.
-export const CHANNEL_NAME = "ndstudio-display-v2";
-export const PROTOCOL_VERSION = 2;
+// v2 added the atomic setScene operation and v3 surface options. Older open windows must not attach and
+// silently ignore them; reopening the named display loads this matching protocol.
+export const CHANNEL_NAME = "ndstudio-display-v3";
+export const PROTOCOL_VERSION = 3;
 export const WINDOW_NAME = "ndstudio-display";
 // One popup opening keeps this token in its URL across reloads; separately opened displays have a different identity.
 export const DISPLAY_WINDOW_PARAM = "ndstudioWindow";
@@ -22,6 +22,7 @@ export const MIRRORED_OPS = new Set([
   "setOffset",
   "setWindowRadius",
   "setSliceOptions",
+  "setSurfaceOptions",
   "setAnimating",
   "resetRotations",
   "setView",
@@ -52,6 +53,7 @@ export function captureViewerState(viewer, legend = null) {
   return {
     structure: { points: viewer.basePoints, edges: viewer.edges, labels: viewer.labels, halfspaces: viewer.halfspaces, mesh: viewer.mesh },
     slice: viewer.slice,
+    surface: viewer.surface,
     recipe: viewer.projectionRecipe,
     rotations: viewer.rotations.map((r) => ({ id: r.id, type: r.type, plane: r.plane, speed: r.speed, angle: r.angle })),
     sliceRotations: viewer.sliceRotations.map((r) => ({ id: r.id, type: r.type, plane: r.plane, speed: r.speed, angle: r.angle })),
@@ -76,6 +78,7 @@ export function applyViewerState(viewer, state) {
   viewer.setOffset(state.offset);
   viewer.setWindowRadius(state.windowRadius);
   if (state.slice) viewer.setSliceOptions(state.slice);
+  if (state.surface) viewer.setSurfaceOptions(state.surface);
   viewer.setAnimating(state.animating);
   if (state.view) viewer.setView(state.view);
 }

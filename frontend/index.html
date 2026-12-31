@@ -92,6 +92,35 @@
       <button id="apply-projection-btn" class="primary" data-tooltip="Computes a projection recipe from the untransformed base points (not the live transformed view) and applies it in the viewer.&#10;&#10;The recipe is fixed once computed: every animation frame applies the N-D transforms first, then this same fixed recipe. PCA/Johnson-Lindenstrauss bases are therefore computed once at Apply time and do not follow active transforms.">Apply Projection</button>
       <div id="projection-error" class="error-readout" data-tooltip="Shows the error message from the last failed Apply Projection attempt (e.g. a custom matrix with the wrong shape). Cleared as soon as you click Apply Projection again."></div>
 
+      <h2 data-tooltip="How objects with triangle faces (Clifford torus, Klein bottle) are drawn. Everything else is always wireframe.">Surface</h2>
+      <div class="field">
+        <label for="surface-mode-select" data-tooltip="Wireframe: points and edges. Surface: smoothly shaded faces only. Hybrid: faces with their edges.">Render mode</label>
+        <select id="surface-mode-select" data-tooltip="Wireframe: points and edges. Surface: smoothly shaded faces only. Hybrid: faces with their edges.">
+          <option value="wireframe">Wireframe</option>
+          <option value="surface">Surface</option>
+          <option value="hybrid">Hybrid</option>
+        </select>
+      </div>
+      <div id="surface-unavailable" class="hint-text" hidden>This structure has no surface, so it is drawn as wireframe. The Clifford torus and Klein bottle have one.</div>
+      <div class="position-row">
+        <span class="position-axis-label">Opacity</span>
+        <input type="range" id="surface-opacity-slider" min="0.1" max="1" step="0.05" value="1" aria-label="Surface opacity" data-tooltip="Surface opacity. Below 1 the back of the surface shows through; overlapping sheets then blend only approximately. Double-click to reset to 1." />
+        <input type="number" id="surface-opacity-number" min="0.1" max="1" step="0.05" value="1" aria-label="Surface opacity, typed" data-tooltip="Same opacity, typed exactly." />
+      </div>
+      <div class="position-row">
+        <span class="position-axis-label">Light</span>
+        <input type="range" id="surface-lighting-slider" min="0" max="1" step="0.05" value="0.8" aria-label="Surface lighting" data-tooltip="How strongly the surface is shaded by its orientation. 0 shows the exact colour scale with no shading. Both sides are lit alike. Double-click to reset to 0.8." />
+        <input type="number" id="surface-lighting-number" min="0" max="1" step="0.05" value="0.8" aria-label="Surface lighting, typed" data-tooltip="Same lighting, typed exactly." />
+      </div>
+      <div class="field">
+        <label for="surface-color-axis-select" data-tooltip="Which coordinate colours the surface, taken after N-D transforms and Position. Blue is negative, grey zero, red positive. The scale stays fixed at the radius of the structure, so colours are comparable as it turns.">Colour by</label>
+        <select id="surface-color-axis-select" data-tooltip="Which coordinate colours the surface, taken after N-D transforms and Position. Blue is negative, grey zero, red positive. The scale stays fixed at the radius of the structure, so colours are comparable as it turns."></select>
+      </div>
+      <div id="surface-scale" class="color-scale" hidden>
+        <div class="color-scale-bar"></div>
+        <div class="color-scale-labels"><span id="surface-scale-min"></span><span id="surface-scale-mid"></span><span id="surface-scale-max"></span></div>
+      </div>
+
       <h2 data-tooltip="Transforms the N-D structure itself before projection. Each row explicitly selects Plane rotation or Axis scale, then an available plane or axis. Purely client-side -- only the resulting coordinates are sent when you click Analyze Leakage.">N-D transforms</h2>
       <div id="rotation-controls"></div>
       <button id="add-rotation-btn" data-tooltip="Adds a Plane rotation row using the first coordinate plane not already active. Change its Transform type to Axis scale when you want to stretch, collapse, or reflect one coordinate.">+ Add transform</button>

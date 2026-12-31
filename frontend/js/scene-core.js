@@ -168,6 +168,10 @@ export class SceneCore {
     this.surface = { ...this.surface, ...options };
   }
 
+  get surfaceAvailable() {
+    return this.surfaceTriangles !== null;
+  }
+
   /** The mode actually drawn: objects without surface topology always stay wireframe. */
   get surfaceMode() {
     return this.surfaceTriangles ? this.surface.mode : "wireframe";

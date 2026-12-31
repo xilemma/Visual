@@ -690,3 +690,19 @@ test("display prefs merge patches and survive corrupt storage", () => {
   data.set([...data.keys()][0], "{broken");
   assert.deepEqual(loadDisplayPrefs(storage), {});
 });
+
+test("surface options reach the display, both at attach and afterwards", () => {
+  const rig = makeRig();
+  seed(rig.host);
+  rig.host.setSurfaceOptions({ mode: "hybrid", opacity: 0.5 });
+  rig.host.detach();
+  rig.endpoint.windowId = popupWindowId(rig);
+  rig.endpoint.start();
+  rig.bus.flush();
+  assert.deepEqual(rig.remote.surface, { mode: "hybrid", opacity: 0.5, lighting: 0.8, colorAxis: null });
+
+  rig.host.setSurfaceOptions({ mode: "surface", colorAxis: 0 });
+  rig.bus.flush();
+  assert.deepEqual(rig.remote.surface, rig.local.surface);
+  assert.equal(rig.remote.surface.mode, "surface");
+});

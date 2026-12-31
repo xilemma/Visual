@@ -20,6 +20,7 @@ format in [frontend/js/presets.js](../frontend/js/presets.js).
 - [Structure panel](#structure-panel)
 - [Viewer](#viewer)
 - [Projection panel](#projection-panel)
+- [Surface](#surface)
 - [N-D transforms](#n-d-transforms)
 - [Position](#position)
 - [Focus window](#focus-window)
@@ -39,7 +40,7 @@ flowchart TB
         direction LR
         Structure["Structure panel<br/>#structure-panel"]
         Viewer["Viewer<br/>#viewer-container / #viewer-canvas"]
-        Projection["Projection panel<br/>#projection-panel<br/>(Projection + N-D transforms + Position + Leakage metrics)"]
+        Projection["Projection panel<br/>#projection-panel<br/>(Projection + Surface + N-D transforms + Position + Leakage metrics)"]
     end
     Header --- Layout
     Structure -- "Generate" --> Viewer
@@ -98,6 +99,7 @@ them with `localhost:8000`.
   live Angle/Phase at capture time.
 - The complete Position vector.
 - Orbit camera position and target.
+- Surface render mode, opacity, lighting, and colour axis.
 - The current play/pause flag. A load nevertheless opens paused intentionally,
   preserving the saved pose until the user chooses Resume.
 
@@ -359,7 +361,9 @@ Every animation frame (`Viewer._loop` in [viewer.js](../frontend/js/viewer.js)):
    recipe returned by the last **Apply Projection** call.
 5. Point positions and edge line segments are written into the Three.js
    geometry; point colors were fixed at Generate time (`label % 6` indexes
-   a 6-color palette, so with more than 6 labels colors repeat).
+   a 6-color palette, so with more than 6 labels colors repeat). In Surface and
+   Hybrid modes the face positions, normals, lighting, and colors are also
+   recomputed here (see [Surface](#surface)).
 
 Before writing geometry, the renderer omits points whose projection is
 undefined or unstable at a stereographic pole or perspective camera plane,
@@ -456,6 +460,51 @@ to those defaults. A projection failure leaves the previous scene visible.
 ### Readout
 
 - `#projection-error` — cleared at the start of every Apply Projection attempt.
+
+## Surface
+
+Below Projection in `#projection-panel`. Draws the faces of structures whose
+Generate response carries a triangle mesh (currently Clifford Torus and Klein
+Bottle). Everything here is client-side and takes effect immediately.
+
+| Control | Element | Behavior |
+|---|---|---|
+| Render mode | `#surface-mode-select` | **Wireframe**: points and edges. **Surface**: shaded faces only. **Hybrid**: faces with points hidden and edges drawn pale over them. |
+| Opacity | `#surface-opacity-slider` / `-number` | 0.1–1, default 1; slider double-click resets. Below 1 the faces stop writing depth, so overlapping sheets blend only approximately. |
+| Light | `#surface-lighting-slider` / `-number` | 0–1, default 0.8; slider double-click resets. 0 shows the exact colour scale. Both sides of a face are lit alike. |
+| Colour by | `#surface-color-axis-select` | **Automatic** (W, or the last axis below 4-D) or any one axis. |
+| Scale legend | `#surface-scale` | The values at the blue, grey, and red ends of the scale. |
+
+**Colour scale.** A vertex is coloured by its chosen coordinate *after* N-D
+transforms and Position. The scale runs from `-r` (blue) through 0 (grey) to
+`+r` (red), where `r` is the largest distance of any untransformed point from the
+origin. `r` is fixed at Generate, so a colour keeps its meaning while the object
+turns; values beyond the ends are clamped.
+
+**When controls are disabled.** A structure without a mesh is always drawn as
+wireframe: the mode select is disabled, a hint names the structures that have
+surfaces, and the chosen mode is remembered. Opacity, Light, Colour by, and the
+legend also need a mode other than Wireframe.
+
+**Defaults.** Generating a surface after an object without one (including at
+startup) selects Hybrid. Regenerating between surfaces keeps the current mode.
+Opacity and Light are never reset by Generate; a colour axis that the new
+dimension lacks returns to Automatic. Presets and sessions saved before these
+controls existed load as Wireframe.
+
+**What is left out.** A face is not drawn when a corner is outside the focus
+window or has no finite projection, when its corners lie on different sides of a
+Perspective or Stereographic divide, when (under those two methods) a projected
+edge exceeds `4r`, or when it has collapsed to zero area. The edges remain
+visible in Wireframe and Hybrid modes.
+
+Under Orthogonal projection on axes 1–3 the Clifford torus looks like a doubled
+cylinder, with its `+W` and `-W` sheets overlapping. That is the correct shadow
+of the untransformed shape; rotate it in a plane containing W, or use
+Perspective, to separate the sheets.
+
+While an exact cross-section is shown, the surface dims with the rest of the
+object according to the shadow (ghost) setting.
 
 ## N-D transforms
 
@@ -870,6 +919,10 @@ that?" questions.
 | `field-*` (projection) | dynamic | `#projection-params` | n/a | read by `handleApplyProjection` | Request body for `/api/project` |
 | `apply-projection-btn` | `<button>` | Projection panel | `click` | `handleApplyProjection` | Fetches recipe, calls `viewer.setProjectionRecipe` |
 | `projection-error` | readout | Projection panel | n/a | n/a | Shows Apply Projection failures |
+| `surface-mode-select` | `<select>` | Surface | `change` | `applySurfaceState` | Wireframe, Surface, or Hybrid; disabled without a mesh |
+| `surface-opacity-slider` / `-number` | range + number | Surface | `input`/`blur`/double-click | `applySurfaceState` | Face opacity |
+| `surface-lighting-slider` / `-number` | range + number | Surface | `input`/`blur`/double-click | `applySurfaceState` | Shading strength |
+| `surface-color-axis-select` | `<select>` | Surface | `change` | `applySurfaceState` | Coordinate that colours the faces |
 | `rotation-controls` | dynamic rows | N-D transforms | row edits | `RotationPanel._emit` | `viewer.setRotations` (immediate, no Apply step) |
 | `add-rotation-btn` | `<button>` | N-D transforms | `click` | `RotationPanel.addRow` | Adds a Plane rotation using the next unused canonical plane, capped at one row per dimension |
 | (per-row) Transform type | `<select>` | N-D transforms | `change` | inline listener (`RotationPanel._render`) | Switches between Plane rotation and Axis scale; assigns the next unused target and preserves Speed/Angle/Phase |

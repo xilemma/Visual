@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { DisplayHost } from "../../frontend/js/display-host.js";
 import * as displayProtocol from "../../frontend/js/display-protocol.js";
 import * as presetModule from "../../frontend/js/presets.js";
+import * as surfaceModule from "../../frontend/js/surface.js";
 import { TestViewer } from "./helpers.mjs";
 
 const MAIN_SOURCE = await readFile(new URL("../../frontend/js/main.js", import.meta.url), "utf8");
@@ -156,6 +157,9 @@ const ELEMENT_DEFAULTS = {
   "slice-spacing-slider": { value: "0.25" },
   "slice-gap-slider": { value: "3" },
   "slice-layout-select": { value: "overlay" },
+  "surface-mode-select": { value: "wireframe" },
+  "surface-opacity-slider": { value: "1" },
+  "surface-lighting-slider": { value: "0.8" },
 };
 
 // The real helper wires DOM events; the controller only needs the value it holds.
@@ -200,6 +204,7 @@ async function controller({ presets = [], activeId = null, initialGenerate = nul
     "./controls.js": { buildForm, readForm, writeForm, bindSliderPair, RotationPanel, PositionPanel },
     "./tooltip.js": { initTooltips() {} }, "./layout.js": { initLayout() {} },
     "./presets.js": { ...presetModule, PresetStore },
+    "./surface.js": surfaceModule,
   };
   const context = vm.createContext({ window, document, URL, console, setTimeout: setTimer, clearTimeout: (id) => timers.delete(id), __dependencies: dependencies });
   // Only replace imports with injected adapters. Every controller function, its startup, and event wiring execute unchanged.
@@ -597,4 +602,73 @@ test("a queued old Resume cannot resume a newer preset after the old pause reply
   assert.equal(rig.byId("preset-select").value, "a");
   assert.equal(rig.byId("pause-btn").attributes.get("aria-pressed"), "true");
   assert.match(rig.byId("pause-btn").textContent, /Resume/);
+});
+
+// A generated object with triangle faces, as the Clifford torus and Klein bottle endpoints return.
+function meshed(seed, dimension = 4) {
+  const points = [0, 1, 2].map((corner) => Array.from({ length: dimension }, (_, i) => (i === corner ? seed : 0)));
+  return { dimension, points, edges: [[0, 1]], labels: [0, 0, 0], meta: {}, mesh: { kind: "surface", triangles: [[0, 1, 2]] } };
+}
+
+async function generate(rig, result) {
+  rig.setSeed(2, result.dimension);
+  rig.deferGenerate().resolve(result);
+  await rig.byId("generate-btn").dispatch("click");
+}
+
+test("a newly generated surface starts in hybrid mode and later surfaces keep the chosen mode", async () => {
+  const rig = await controller();
+  const mode = rig.byId("surface-mode-select");
+  assert.equal(mode.disabled, true);
+  assert.equal(rig.byId("surface-unavailable").hidden, false);
+  assert.equal(rig.byId("surface-scale").hidden, true);
+
+  await generate(rig, meshed(1));
+  assert.equal(mode.value, "hybrid");
+  assert.equal(mode.disabled, false);
+  assert.equal(rig.viewer.local.surfaceMode, "hybrid");
+  assert.equal(rig.byId("surface-scale").hidden, false);
+  assert.equal(rig.byId("surface-scale-mid").textContent, "W = 0");
+
+  mode.value = "surface";
+  await mode.dispatch("change");
+  await generate(rig, meshed(2));
+  assert.equal(rig.viewer.local.surfaceMode, "surface");
+  assert.equal(rig.byId("surface-scale-max").textContent, "+2.00");
+
+  await generate(rig, generated(3, 4));
+  assert.equal(rig.viewer.local.surfaceMode, "wireframe");
+  assert.equal(mode.value, "surface", "the choice is kept while nothing can use it");
+  assert.equal(mode.disabled, true);
+});
+
+test("a colour axis the new dimension lacks falls back to automatic", async () => {
+  const rig = await controller();
+  await generate(rig, meshed(1, 6));
+  const axis = rig.byId("surface-color-axis-select");
+  assert.equal(axis.options.length, 7);
+  axis.value = "5";
+  await axis.dispatch("change");
+  assert.equal(rig.viewer.local.surface.colorAxis, 5);
+
+  await generate(rig, meshed(1, 4));
+  assert.equal(axis.options.length, 5);
+  assert.equal(axis.value, "auto");
+  assert.equal(rig.viewer.local.surface.colorAxis, null);
+});
+
+test("loading a preset restores its surface settings, and old presets restore wireframe", async () => {
+  const styled = preset("s", "Styled", 2);
+  styled.configuration.surface = { mode: "surface", opacity: 0.5, lighting: 0.25, colorAxis: 0 };
+  const rig = await controller({ presets: [styled, preset("old", "Old", 3)] });
+
+  await rig.handlers.loadPresetById("s");
+  assert.deepEqual(rig.viewer.local.surface, styled.configuration.surface);
+  assert.deepEqual(clone(rig.handlers.captureConfiguration()).surface, styled.configuration.surface);
+
+  await rig.handlers.loadPresetById("old");
+  assert.equal(rig.viewer.local.surface.mode, "wireframe");
+  rig.runTimers();
+  const option = [...rig.byId("preset-select").options].find((candidate) => candidate.value === "old");
+  assert.equal(option.textContent, "Old", "a setting the preset predates does not mark it modified");
 });

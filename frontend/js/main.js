@@ -13,6 +13,7 @@ import {
   uniquePresetName,
   validateConfiguration,
 } from "./presets.js";
+import { defaultColorAxis } from "./surface.js";
 
 initTooltips();
 initLayout();
@@ -43,6 +44,18 @@ const els = {
   windowRadiusSlider: document.getElementById("window-radius-slider"),
   windowRadiusNumber: document.getElementById("window-radius-number"),
   windowReadout: document.getElementById("window-readout"),
+
+  surfaceMode: document.getElementById("surface-mode-select"),
+  surfaceUnavailable: document.getElementById("surface-unavailable"),
+  surfaceOpacitySlider: document.getElementById("surface-opacity-slider"),
+  surfaceOpacityNumber: document.getElementById("surface-opacity-number"),
+  surfaceLightingSlider: document.getElementById("surface-lighting-slider"),
+  surfaceLightingNumber: document.getElementById("surface-lighting-number"),
+  surfaceColorAxis: document.getElementById("surface-color-axis-select"),
+  surfaceScale: document.getElementById("surface-scale"),
+  surfaceScaleMin: document.getElementById("surface-scale-min"),
+  surfaceScaleMid: document.getElementById("surface-scale-mid"),
+  surfaceScaleMax: document.getElementById("surface-scale-max"),
 
   sliceEnabled: document.getElementById("slice-enabled-checkbox"),
   sliceFill: document.getElementById("slice-fill-checkbox"),
@@ -237,6 +250,67 @@ function handleDetachClick() {
   els.manualDisplayLink.hidden = true;
   const result = viewer.detach();
   if (!result.ok) els.manualDisplayLink.hidden = false;
+}
+
+const surfaceSliders = {
+  opacity: bindSliderPair(els.surfaceOpacitySlider, els.surfaceOpacityNumber, { min: 0.1, max: 1, reset: 1, format: (v) => v.toFixed(2), onChange: () => applySurfaceState() }),
+  lighting: bindSliderPair(els.surfaceLightingSlider, els.surfaceLightingNumber, { min: 0, max: 1, reset: 0.8, format: (v) => v.toFixed(2), onChange: () => applySurfaceState() }),
+};
+
+const AXIS_NAMES = ["X", "Y", "Z", "W"];
+const axisName = (axis) => AXIS_NAMES[axis] ?? `axis ${axis + 1}`;
+
+/** Rebuilds the colour-axis choices for the current dimension; a selection it lacks falls back to automatic. */
+function fillColorAxes(selected) {
+  els.surfaceColorAxis.innerHTML = "";
+  const add = (value, text) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = text;
+    els.surfaceColorAxis.appendChild(option);
+  };
+  add("auto", `Automatic (${axisName(defaultColorAxis(currentDimension))})`);
+  for (let axis = 0; axis < currentDimension; axis++) {
+    add(String(axis), axis < AXIS_NAMES.length ? `Axis ${axis + 1} (${AXIS_NAMES[axis]})` : `Axis ${axis + 1}`);
+  }
+  els.surfaceColorAxis.value = selected != null && selected < currentDimension ? String(selected) : "auto";
+}
+
+function readSurfaceControls() {
+  const axis = els.surfaceColorAxis.value;
+  return {
+    mode: els.surfaceMode.value,
+    opacity: surfaceSliders.opacity.get(),
+    lighting: surfaceSliders.lighting.get(),
+    colorAxis: axis === "auto" || axis === "" ? null : Number(axis),
+  };
+}
+
+function writeSurfaceControls(surface) {
+  fillColorAxes(surface.colorAxis);
+  els.surfaceMode.value = surface.mode;
+  surfaceSliders.opacity.set(surface.opacity);
+  surfaceSliders.lighting.set(surface.lighting);
+}
+
+/** Pushes the surface controls to the Viewer. Without triangles the chosen mode is kept but cannot be changed. */
+function applySurfaceState() {
+  const available = viewer.surfaceAvailable;
+  const options = readSurfaceControls();
+  const drawn = available && options.mode !== "wireframe";
+  els.surfaceUnavailable.hidden = available;
+  els.surfaceMode.disabled = !available;
+  for (const control of [
+    els.surfaceOpacitySlider, els.surfaceOpacityNumber, els.surfaceLightingSlider, els.surfaceLightingNumber, els.surfaceColorAxis,
+  ]) control.disabled = !drawn;
+  els.surfaceScale.hidden = !drawn;
+  if (drawn) {
+    const radius = viewer.surfaceRadius.toFixed(2);
+    els.surfaceScaleMin.textContent = `\u2212${radius}`;
+    els.surfaceScaleMid.textContent = `${axisName(options.colorAxis ?? defaultColorAxis(currentDimension))} = 0`;
+    els.surfaceScaleMax.textContent = `+${radius}`;
+  }
+  viewer.setSurfaceOptions(options);
 }
 
 // Slider + number pairs for the slice stack; their values are read back by readSliceControls().
@@ -547,6 +621,7 @@ function captureConfiguration() {
     position: positionPanel.getOffset(),
     window: { enabled: windowEnabled, radius: windowRadius },
     slice: readSliceControls(),
+    surface: readSurfaceControls(),
     view: viewer.getView(),
     paused: rotationsPaused,
   };
@@ -578,9 +653,15 @@ function updatePresetDirtyIndicator(configuration) {
   if (!preset) return;
   const option = [...els.presetSelect.options].find((candidate) => candidate.value === preset.id);
   if (!option) return;
-  const currentComparable = { ...configuration, paused: false };
-  const savedComparable = { ...preset.configuration, paused: false };
-  const dirty = JSON.stringify(currentComparable) !== JSON.stringify(savedComparable);
+  // Both sides are normalised so presets saved before a setting existed do not read as modified.
+  const comparable = (value) =>
+    JSON.stringify({ ...validateConfiguration(value, structuresSchema, projectionsSchema), paused: false });
+  let dirty = true;
+  try {
+    dirty = comparable(configuration) !== comparable(preset.configuration);
+  } catch {
+    // A preset that no longer validates cannot match the current view.
+  }
   option.textContent = `${preset.name}${dirty ? " •" : ""}`;
 }
 
@@ -835,6 +916,8 @@ async function applyConfiguration(rawConfiguration, requestId = ++sceneRequestId
     applyWindowState();
     writeSliceControls(configuration.slice);
     applySliceState();
+    writeSurfaceControls(configuration.surface);
+    applySurfaceState();
     viewer.setView(configuration.view);
     els.metricsReadout.innerHTML = "";
   } finally {
@@ -889,12 +972,17 @@ async function handleGenerate() {
     // Keep the previous scene intact until its replacement points and projection are both ready.
     currentDimension = result.dimension;
     els.dimensionBadge.textContent = String(currentDimension);
+    const hadSurface = viewer.surfaceAvailable;
     viewer.setScene(result.points, result.edges, result.labels, recipe, result.halfspaces ?? null, result.mesh ?? null);
     renderMeta({ points: result.points.length, ...result.meta });
     rotationPanel.setDimension(currentDimension);
     sliceRotationPanel.setDimension(currentDimension);
     positionPanel.setDimension(currentDimension);
     applySliceState();
+    // A surface replacing a points-and-edges object is shown as one; between surfaces the chosen mode stays.
+    if (!hadSurface && viewer.surfaceAvailable) els.surfaceMode.value = "hybrid";
+    fillColorAxes(readSurfaceControls().colorAxis);
+    applySurfaceState();
     els.projectionSelect.value = method;
     rebuildProjectionForm();
     updateAxisLegend(method, projectionParams, currentDimension);
@@ -1007,6 +1095,8 @@ async function init() {
     control.addEventListener("change", applySliceState);
   }
   els.sliceGhost.addEventListener("input", applySliceState);
+  els.surfaceMode.addEventListener("change", applySurfaceState);
+  els.surfaceColorAxis.addEventListener("change", applySurfaceState);
   els.analyzeBtn.addEventListener("click", handleAnalyze);
 
   els.presetSelect.addEventListener("change", () => {

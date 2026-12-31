@@ -46,6 +46,7 @@ const saved = () => ({
     enabled: true, ghost: 0.5, fill: true, edges: false, vertices: true, colorBy: "facet",
     count: 5, spacing: 0.4, layout: "spread", gap: 2.5, depthColor: true,
   },
+  surface: { mode: "hybrid", opacity: 0.6, lighting: 0.5, colorAxis: 4 },
   view: { position: [2.6, 2, 3.4], target: [0, 0, 0] },
   paused: true,
 });
@@ -177,4 +178,21 @@ test("uniquePresetName appends the first free numeric suffix", () => {
   assert.equal(uniquePresetName("Orbit", presets), "Orbit 3");
   assert.equal(uniquePresetName("Fresh", presets), "Fresh");
   assert.equal(uniquePresetName("Orbit", presets, "1"), "Orbit");
+});
+
+test("configurations saved before surfaces could be drawn load as wireframe", () => {
+  const legacy = saved();
+  delete legacy.surface;
+  assert.deepEqual(validate(legacy).surface, { mode: "wireframe", opacity: 1, lighting: 0.8, colorAxis: null });
+});
+
+test("surface settings are range checked", () => {
+  for (const change of [
+    { mode: "points" }, { opacity: 0 }, { opacity: 2 }, { lighting: -1 }, { lighting: "x" },
+    { colorAxis: 5 }, { colorAxis: -1 }, { colorAxis: 1.5 },
+  ]) {
+    const raw = saved();
+    Object.assign(raw.surface, change);
+    assert.throws(() => validate(raw), JSON.stringify(change));
+  }
 });

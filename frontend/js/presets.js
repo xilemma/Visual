@@ -1,3 +1,5 @@
+import { DEFAULT_SURFACE, SURFACE_MODES } from "./surface.js";
+
 export const PRESET_SCHEMA_VERSION = 1;
 export const SLICE_COLOR_MODES = ["lean", "facet", "flat"];
 export const SLICE_LAYOUTS = ["overlay", "spread"];
@@ -217,6 +219,22 @@ export function validateConfiguration(raw, structuresSchema, projectionsSchema) 
     };
   }
 
+  // Absent in presets/sessions saved before surfaces could be drawn -- default to wireframe.
+  let surface = { ...DEFAULT_SURFACE };
+  if (raw.surface != null) {
+    if (!isObject(raw.surface)) throw new Error("Preset surface configuration is invalid.");
+    const opacity = Number(raw.surface.opacity);
+    const lighting = Number(raw.surface.lighting);
+    const colorAxis = raw.surface.colorAxis ?? null;
+    if (!SURFACE_MODES.includes(raw.surface.mode)) throw new Error("Preset render mode is invalid.");
+    if (!(opacity >= 0.1 && opacity <= 1)) throw new Error("Preset surface opacity must be between 0.1 and 1.");
+    if (!(lighting >= 0 && lighting <= 1)) throw new Error("Preset lighting must be between 0 and 1.");
+    if (colorAxis !== null && !(Number.isInteger(colorAxis) && colorAxis >= 0 && colorAxis < dimension)) {
+      throw new Error(`Preset colour axis is outside dimension ${dimension}.`);
+    }
+    surface = { mode: raw.surface.mode, opacity, lighting, colorAxis };
+  }
+
   return {
     structure: { type: raw.structure.type, params: structureParams },
     projection: { method: raw.projection.method, params: projectionParams },
@@ -225,6 +243,7 @@ export function validateConfiguration(raw, structuresSchema, projectionsSchema) 
     position,
     window: windowConfig,
     slice,
+    surface,
     view,
     paused: !!raw.paused,
   };

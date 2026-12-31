@@ -102,6 +102,23 @@ export class DisplayHost {
     return this.local.sliceAvailable;
   }
 
+  setSurfaceOptions(options) {
+    this.local.setSurfaceOptions(options);
+    this._mirror("setSurfaceOptions", [options]);
+  }
+
+  get surface() {
+    return this.local.surface;
+  }
+
+  get surfaceAvailable() {
+    return this.local.surfaceAvailable;
+  }
+
+  get surfaceRadius() {
+    return this.local.surfaceRadius;
+  }
+
   setProjectionRecipe(recipe) {
     this.local.setProjectionRecipe(recipe);
     this._mirror("setProjectionRecipe", [recipe]);
