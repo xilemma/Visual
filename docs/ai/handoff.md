@@ -15,7 +15,7 @@ Tell Copilot: “Read docs/ai/handoff.md and continue from the recorded next ste
 
 Updated: 2026-12-30
 Branch: feat/surface-rendering (from exp/exact-sections; `main` has no mesh support)
-Latest code commit: the increment 3 commit ("feat: surface controls"); increment 2 is 698787d
+Latest code commit: 4811b4a; increment 3 is c28d679, increment 2 is 698787d
 
 ## Current objective
 Surface rendering, Phase 1: a reusable, dimension-independent surface renderer (smooth shading, gradient vertex
@@ -25,7 +25,7 @@ colours, Wireframe / Surface / Hybrid modes), proven on the Clifford torus. Stop
 1. [done] `frontend/js/surface.js`: triangle filtering and vertex colouring, no Three.js, tested in Node.
 2. [done] `frontend/js/surface-layer.js` and Viewer integration (698787d).
 3. [done] Controls: mode, opacity, lighting, colour axis; presets, detached display, `docs/ui-controls.md`.
-4. [next] Browser check during 4-D rotation, then benchmark at 24x24 and 80x80.
+4. [done] Browser check during 4-D rotation and benchmark. Phase 1 is complete.
 
 ## Already present before this work
 `GenerateResponse.mesh` (`{"kind": "surface", "triangles": [[i,j,k]]}`), grid triangulation with periodic seams in
@@ -48,15 +48,31 @@ colours, Wireframe / Surface / Hybrid modes), proven on the Clifford torus. Stop
 - `.venv/Scripts/python.exe -m pytest -q`: 113 passed (no Python changes on this branch).
 - `node --test tests/frontend/*.test.mjs`: 150 passed (baseline 130).
 
+## Browser verification
+Headless Chrome on an NVIDIA RTX 4070 Laptop, no console errors.
+- 24x24: smooth gradients and closed seams under Perspective and mid-rotation; all three modes and translucency work.
+- All 1152 faces drawn under Orthogonal and Perspective; Stereographic drops the oversized faces near the pole.
+- 4 s of continuous X-W rotation: 144 fps (vsync limit), no non-finite buffer values.
+- Detached display shows the surface and follows mode changes.
+
+## Benchmark
+Mean CPU milliseconds per frame, Hybrid mode, continuous X-W rotation, Perspective. All sizes held 144 fps.
+
+| Grid | Pipeline | Wireframe update | Surface update | Draw submission |
+|---|---|---|---|---|
+| 24x24 | 0.15 | 0.11 | 0.12 | 0.14 |
+| 40x40 | 0.15 | 0.13 | 0.18 | 0.09 |
+| 80x80 (UI maximum) | 0.41 | 0.44 | 0.59 | 0.11 |
+
+About 1.6 ms of a 6.9 ms frame at 80x80, so no optimisation was made. GPU time and slower hardware were not measured.
+
 ## Known issues
-- Orthogonal projection on axes 1-3 shows the torus as a doubled cylinder with overlapping +W/-W sheets. This is
-  correct geometry; judge visuals under Perspective or mid-rotation.
-- Transparency below 1 will have blending-order artefacts (accepted).
+- The first view after Generate (Orthogonal axes 1-3, rotation in axes 1-2) is speckled red and blue: the +W and -W
+  sheets coincide exactly in 3-D (z-fighting). Correct geometry; Perspective or a rotation involving W separates them.
+  Changing the defaults for surfaces is an open question for the user.
+- Transparency below 1 has blending-order artefacts (accepted).
 - Older: Position controls may be confusing; browser verification of angle controls is pending.
 
 ## Exact next step
-Run the app (`run` skill) and check in a browser: Clifford torus smoothly shaded and gradient-coloured under
-continuous 4-D rotation (try an X-W plane, Orthogonal and Perspective), seams closed, all three modes, opacity,
-legend and panel layout, detached display. Nothing has been verified visually yet. Then benchmark frame time at
-24x24 and 80x80 (the schema caps resolution at 40, so measure 80x80 outside the UI) before optimising the
-per-frame pipeline or raising the cap.
+Phase 1 is finished; nothing is pushed. Next: the user reviews the branch and decides about the first-view speckle.
+Surface topology for further objects is out of scope until then.
