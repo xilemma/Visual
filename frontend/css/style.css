@@ -739,6 +739,12 @@ button.primary:hover {
   padding: 4px;
 }
 
+/* Two decimals plus the spinner arrows do not fit the Position panel's width. */
+#surface-opacity-number,
+#surface-lighting-number {
+  width: 4.5em;
+}
+
 /* Stops mirror COLOR_STOPS in js/surface.js. */
 .color-scale-bar {
   height: 8px;
