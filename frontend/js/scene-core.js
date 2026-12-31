@@ -1,5 +1,6 @@
 import { applyRotations, translate, windowFilter, applyProjection } from "./mathnd.js";
 import { computeSection, flattenHalfspaces, sliceMesh, transformHalfspaces } from "./slicer.js";
+import { DEFAULT_SURFACE, circumradius, surfaceTriangles } from "./surface.js";
 
 // Clamp dt so a backgrounded/throttled tab can't produce one huge angle jump on return.
 export const MAX_DT_SECONDS = 0.25;
@@ -118,6 +119,9 @@ export class SceneCore {
     this.halfspaces = null; // plain {normals, offsets, circumradius} for convex polytopes; null otherwise
     this._halfspaces = null; // the same, flattened for the slicer
     this.mesh = null; // plain {kind: "surface", triangles} or {kind: "curve"} for objects cut through their vertices; null otherwise
+    this.surface = { ...DEFAULT_SURFACE };
+    this.surfaceTriangles = null; // flat index array when the structure has a drawable surface
+    this.surfaceRadius = 1; // fixes the surface colour scale and singularity cull size for this structure
     this._structureVersion = 0;
     this._sectionCache = null;
     this.slice = { ...DEFAULT_SLICE };
@@ -145,6 +149,8 @@ export class SceneCore {
     this.halfspaces = halfspaces || null;
     this._halfspaces = flattenHalfspaces(halfspaces);
     this.mesh = mesh || null;
+    this.surfaceTriangles = surfaceTriangles(this.mesh, points.length);
+    this.surfaceRadius = circumradius(points);
     this._structureVersion += 1;
     this.resetRotations();
   }
@@ -155,6 +161,16 @@ export class SceneCore {
     // count/spacing define the stack; an explicit `depths` (e.g. from tests or a mirrored state) wins.
     if (!("depths" in options) && ("count" in options || "spacing" in options)) next.depths = stackDepths(next.count, next.spacing);
     this.slice = next;
+  }
+
+  /** Merges in surface options (mode, opacity, lighting, colorAxis). */
+  setSurfaceOptions(options) {
+    this.surface = { ...this.surface, ...options };
+  }
+
+  /** The mode actually drawn: objects without surface topology always stay wireframe. */
+  get surfaceMode() {
+    return this.surfaceTriangles ? this.surface.mode : "wireframe";
   }
 
   /** True when the current structure can be cut exactly: it carries facet data or a surface/curve mesh. */

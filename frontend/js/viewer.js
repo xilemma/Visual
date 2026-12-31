@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { SceneCore } from "./scene-core.js";
 import { SectionLayer, depthRamp } from "./section-layer.js";
+import { SurfaceLayer } from "./surface-layer.js";
 
 const PALETTE = [
   [0.36, 0.64, 0.98],
@@ -92,6 +93,7 @@ export class Viewer extends SceneCore {
     this.lineObject = new THREE.LineSegments(this.lineGeometry, this.lineMaterial);
     this.scene.add(this.lineObject);
 
+    this.surfaceLayer = new SurfaceLayer(this.scene);
     this.sectionLayers = []; // one per slice in the stack; created on demand
 
     this.baseColors = null; // Float32Array indexed by original point index, decoupled from the (possibly filtered/compacted) geometry
@@ -158,23 +160,37 @@ export class Viewer extends SceneCore {
 
   setStructure(points, edges, labels, halfspaces = null, mesh = null) {
     super.setStructure(points, edges, labels, halfspaces, mesh);
+    this.surfaceLayer.setTopology(this.surfaceTriangles, points.length);
     this._colorFromLabels();
-    this._applySliceAppearance();
+    this._applyAppearance();
   }
 
   setSliceOptions(options) {
     super.setSliceOptions(options);
-    this._applySliceAppearance();
+    this._applyAppearance();
   }
 
-  /** While slicing, the ordinary projection dims to a "shadow" behind the section (ghost = 0 hides it). */
-  _applySliceAppearance() {
+  setSurfaceOptions(options) {
+    super.setSurfaceOptions(options);
+    this._applyAppearance();
+  }
+
+  /**
+   * Wireframe shows points and edges, Surface only the faces, Hybrid faces and edges. While slicing, all of it dims to a
+   * "shadow" behind the section (ghost = 0 hides it).
+   */
+  _applyAppearance() {
     const slicing = this.slice.enabled && this.sliceAvailable;
     const ghost = slicing ? this.slice.ghost : 1;
+    const shown = ghost > 0.001;
+    const mode = this.surfaceMode;
     this.pointsMaterial.opacity = ghost;
-    this.pointsObject.visible = ghost > 0.001;
-    this.lineMaterial.opacity = 0.45 * ghost;
-    this.lineObject.visible = ghost > 0.001;
+    this.pointsObject.visible = shown && mode === "wireframe";
+    // Pale edges read against the coloured faces; the usual blue reads against the background.
+    this.lineMaterial.color.setHex(mode === "hybrid" ? 0xe8ecf5 : 0x4f7cc9);
+    this.lineMaterial.opacity = (mode === "hybrid" ? 0.35 : 0.45) * ghost;
+    this.lineObject.visible = shown && mode !== "surface";
+    this.surfaceLayer.setAppearance(shown && mode !== "wireframe", this.surface.opacity * ghost);
     if (!slicing) this._updateSections([]);
   }
 
@@ -233,6 +249,9 @@ export class Viewer extends SceneCore {
     if (frame) {
       this._updateGeometry(frame.projected, frame.edges, frame.indices);
       this._updateSections(frame.sections);
+      if (this.surfaceMode !== "wireframe") {
+        this.surfaceLayer.update(frame, this.projectionRecipe, { ...this.surface, radius: this.surfaceRadius });
+      }
     }
     this.controls.update();
     this.renderer.render(this.scene, this.camera);

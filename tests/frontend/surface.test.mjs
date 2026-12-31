@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { computeFrame } from "../../frontend/js/scene-core.js";
+import { TestViewer } from "./helpers.mjs";
 import {
   SurfaceBuffers, circumradius, defaultColorAxis, surfaceTriangles,
 } from "../../frontend/js/surface.js";
@@ -171,4 +172,20 @@ test("buffers are reused from frame to frame", () => {
     assert.equal(buffers.indexCount, windowRadius ? 0 : mesh.triangles.length * 3);
   }
   assert.ok(buffers.positions === positions && buffers.colors === colors && buffers.index === index);
+});
+
+test("only structures with triangles leave wireframe mode", () => {
+  const viewer = new TestViewer();
+  const { points, mesh } = torus(6, 6);
+  viewer.setSurfaceOptions({ mode: "hybrid" });
+  assert.equal(viewer.surfaceMode, "wireframe");
+
+  viewer.setStructure(points, [], null, null, mesh);
+  assert.equal(viewer.surfaceMode, "hybrid");
+  assert.equal(viewer.surfaceTriangles.length, mesh.triangles.length * 3);
+  assert.ok(Math.abs(viewer.surfaceRadius - 1) < 1e-12);
+
+  viewer.setStructure(points, [], null, null, { kind: "curve" });
+  assert.equal(viewer.surfaceMode, "wireframe");
+  assert.equal(viewer.surface.mode, "hybrid", "the choice is kept for the next surface");
 });
