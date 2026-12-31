@@ -1,3 +1,4 @@
+import { CellField, DEFAULT_FIELD, ZERO_PHASES, advancePhases } from "./color-field.js";
 import { applyRotations, translate, windowFilter, applyProjection } from "./mathnd.js";
 import { computeSection, flattenHalfspaces, sliceMesh, transformHalfspaces } from "./slicer.js";
 import { DEFAULT_SURFACE, circumradius, surfaceTriangles } from "./surface.js";
@@ -122,6 +123,12 @@ export class SceneCore {
     this.surface = { ...DEFAULT_SURFACE };
     this.surfaceTriangles = null; // flat index array when the structure has a drawable surface
     this.surfaceRadius = 1; // fixes the surface colour scale and singularity cull size for this structure
+    this.field = { ...DEFAULT_FIELD }; // how the surface is coloured, see color-field.js
+    this.fieldPhases = { ...ZERO_PHASES }; // the field's own animation state, independent of the transforms
+    this.fieldRunning = true;
+    this._cells = new CellField();
+    this._fieldStateListener = null;
+    this._lastFieldStateEmit = null;
     this._structureVersion = 0;
     this._sectionCache = null;
     this.slice = { ...DEFAULT_SLICE };
@@ -153,6 +160,7 @@ export class SceneCore {
     this.surfaceRadius = circumradius(points);
     this._structureVersion += 1;
     this.resetRotations();
+    this.resetFieldAnimation();
   }
 
   /** Merges in slice options (enabled, ghost, fill, edges, vertices, colorBy, axes, count, spacing, layout, gap, depthColor). */
@@ -166,6 +174,38 @@ export class SceneCore {
   /** Merges in surface options (mode, opacity, lighting, colorAxis). */
   setSurfaceOptions(options) {
     this.surface = { ...this.surface, ...options };
+  }
+
+  /** Merges in colour-field options (see DEFAULT_FIELD). */
+  setFieldOptions(options) {
+    this.field = { ...this.field, ...options };
+  }
+
+  setFieldRunning(flag) {
+    this.fieldRunning = flag;
+  }
+
+  setFieldPhases(phases) {
+    this.fieldPhases = { ...phases };
+  }
+
+  getFieldPhases() {
+    return { ...this.fieldPhases };
+  }
+
+  resetFieldAnimation() {
+    this.fieldPhases = { ...ZERO_PHASES };
+  }
+
+  /** True while an animated colour field is on screen. */
+  get fieldActive() {
+    return this.field.mode !== "gradient" && this.surfaceMode !== "wireframe";
+  }
+
+  /** The cell sampler for the current frame, or null for the coordinate gradient. */
+  colorField() {
+    if (this.field.mode === "gradient" || !this.basePoints.length) return null;
+    return this._cells.prepare(this.basePoints, this.surfaceRadius, this.field, this.fieldPhases);
   }
 
   get surfaceAvailable() {
@@ -252,6 +292,11 @@ export class SceneCore {
     this._windowStateListener = listener;
   }
 
+  /** Subscribe to live colour-field phases while the field animates (emitted at most 10 times/second). */
+  setFieldStateListener(listener) {
+    this._fieldStateListener = listener;
+  }
+
   /** Snaps every rotation plane back to angle 0 (the just-generated/just-reset pose). */
   resetRotations() {
     for (const r of [...this.rotations, ...this.sliceRotations]) r.angle = 0;
@@ -275,6 +320,17 @@ export class SceneCore {
       ) {
         this._lastTransformStateEmit = now;
         this._transformStateListener(this.getRotationAngles());
+      }
+    }
+
+    if (this.fieldRunning && this.fieldActive) {
+      this.fieldPhases = advancePhases(this.fieldPhases, this.field, dt);
+      if (
+        this._fieldStateListener &&
+        (this._lastFieldStateEmit == null || now - this._lastFieldStateEmit >= EMIT_INTERVAL_MS)
+      ) {
+        this._lastFieldStateEmit = now;
+        this._fieldStateListener(this.getFieldPhases());
       }
     }
 

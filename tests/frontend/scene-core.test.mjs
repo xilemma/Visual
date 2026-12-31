@@ -281,3 +281,35 @@ test("animation clears an all-clipped frame and restores points and edges after 
   assert.ok(afterPole.projected.flat().every(Number.isFinite));
   assert.equal(scene.getSnapshotForMetrics().pointsNd.length, scene.getSnapshotForMetrics().points3d.length);
 });
+
+test("the colour field has its own clock, which only advances while cells are being drawn", () => {
+  const scene = makeScene();
+  const run = () => {
+    scene.tick(1000);
+    scene.tick(1050);
+  };
+  run();
+  assert.equal(scene.getFieldPhases().angleA, 0, "nothing to animate in gradient wireframe");
+  assert.equal(scene.colorField(), null);
+
+  const mesh = { kind: "surface", triangles: [[0, 1, 2]] };
+  scene.setScene(POINTS.map((p) => p.slice()), EDGES, null, RECIPE, null, mesh);
+  scene.setSurfaceOptions({ mode: "surface" });
+  scene.setFieldOptions({ mode: "voronoi" });
+  scene.setAnimating(false);
+  scene.resetClock();
+  run();
+  const moved = scene.getFieldPhases();
+  assert.ok(moved.angleA > 0, "pausing the transforms does not pause the colours");
+
+  scene.setFieldRunning(false);
+  scene.resetClock();
+  run();
+  assert.deepEqual(scene.getFieldPhases(), moved);
+
+  scene.resetFieldAnimation();
+  assert.deepEqual(scene.getFieldPhases(), { angleA: 0, angleB: 0, phase: 0 });
+  scene.setFieldPhases(moved);
+  scene.setStructure(POINTS.map((p) => p.slice()), EDGES, null);
+  assert.deepEqual(scene.getFieldPhases(), { angleA: 0, angleB: 0, phase: 0 }, "a new structure starts over");
+});

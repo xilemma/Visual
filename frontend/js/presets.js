@@ -1,3 +1,4 @@
+import { DEFAULT_FIELD, FIELD_LIMITS, FIELD_MODES, PALETTES, ZERO_PHASES, fitPlane } from "./color-field.js";
 import { DEFAULT_SURFACE, SURFACE_MODES } from "./surface.js";
 
 export const PRESET_SCHEMA_VERSION = 1;
@@ -108,6 +109,39 @@ function validateTransformRows(rows, dimension, { allowScale, label }) {
     if (!Number.isFinite(angleDeg)) throw new Error(`${name} Angle/Phase is invalid.`);
     return { type: row.type, plane: [i, j], speed, angleDeg };
   });
+}
+
+function validateField(raw, dimension) {
+  // Absent in presets/sessions saved before colour fields existed -- default to the coordinate gradient.
+  const source = raw ?? DEFAULT_FIELD;
+  if (!isObject(source)) throw new Error("Preset colour-field configuration is invalid.");
+  if (!FIELD_MODES.includes(source.mode)) throw new Error("Preset colour-field mode is invalid.");
+  if (!Object.hasOwn(PALETTES, source.palette)) throw new Error("Preset colour palette is invalid.");
+  const field = {};
+  for (const name of Object.keys(DEFAULT_FIELD)) {
+    const value = source[name];
+    if (name === "planeA" || name === "planeB") {
+      if (value !== null && !fitPlane(value, Number.MAX_SAFE_INTEGER)) throw new Error("Preset seed rotation plane is invalid.");
+      field[name] = fitPlane(value, dimension);
+    } else if (FIELD_LIMITS[name]) {
+      const [low, high] = FIELD_LIMITS[name];
+      const number = Number(value);
+      const whole = name === "seeds" || name === "randomSeed";
+      if (!(number >= low && number <= high) || (whole && !Number.isInteger(number))) {
+        throw new Error(`Preset colour-field ${name} must be ${whole ? "a whole number " : ""}from ${low} to ${high}.`);
+      }
+      field[name] = number;
+    } else {
+      field[name] = value;
+    }
+  }
+  const phases = raw?.phases ?? ZERO_PHASES;
+  field.phases = {};
+  for (const name of Object.keys(ZERO_PHASES)) {
+    field.phases[name] = Number(phases[name]);
+    if (!Number.isFinite(field.phases[name])) throw new Error("Preset colour-field phase is invalid.");
+  }
+  return field;
 }
 
 export function validateConfiguration(raw, structuresSchema, projectionsSchema) {
@@ -244,6 +278,7 @@ export function validateConfiguration(raw, structuresSchema, projectionsSchema) 
     window: windowConfig,
     slice,
     surface,
+    field: validateField(raw.field, dimension),
     view,
     paused: !!raw.paused,
   };

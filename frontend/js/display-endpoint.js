@@ -35,6 +35,7 @@ export class DisplayEndpoint {
     this.viewer.setTransformStateListener((angles) => this._push({ t: "angles", epoch: this.appliedEpoch, angles: [...angles] }));
     this.viewer.setWindowStateListener(({ visible, total }) => this._push({ t: "window", visible, total }));
     this.viewer.setSectionStateListener((stats) => this._push({ t: "section", stats }));
+    this.viewer.setFieldStateListener((phases) => this._push({ t: "field", epoch: this.appliedEpoch, phases }));
     this.viewer.setViewChangeListener(() => this._scheduleViewPush());
     this._setState("idle");
     this.announce();
@@ -90,6 +91,7 @@ export class DisplayEndpoint {
     return {
       epoch: this.appliedEpoch,
       angles: [...this.viewer.getRotationAngles()],
+      fieldPhases: this.viewer.getFieldPhases(),
       view: this.viewer.getView(),
       animating: this.viewer.animating,
     };

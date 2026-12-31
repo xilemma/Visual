@@ -113,12 +113,94 @@
         <input type="number" id="surface-lighting-number" min="0" max="1" step="0.05" value="0.8" aria-label="Surface lighting, typed" data-tooltip="Same lighting, typed exactly." />
       </div>
       <div class="field">
+        <label for="field-mode-select" data-tooltip="Colour by a coordinate, or by cells: each point takes the colour of the seed it is nearest to in N-D, before projection.">Colour field</label>
+        <select id="field-mode-select">
+          <option value="gradient">Coordinate gradient</option>
+          <option value="voronoi">Voronoi cells</option>
+          <option value="mobius">Möbius–Voronoi cells</option>
+        </select>
+      </div>
+      <div id="surface-color-axis-field" class="field">
         <label for="surface-color-axis-select" data-tooltip="Which coordinate colours the surface, taken after N-D transforms and Position. Blue is negative, grey zero, red positive. The scale stays fixed at the radius of the structure, so colours are comparable as it turns.">Colour by</label>
         <select id="surface-color-axis-select" data-tooltip="Which coordinate colours the surface, taken after N-D transforms and Position. Blue is negative, grey zero, red positive. The scale stays fixed at the radius of the structure, so colours are comparable as it turns."></select>
       </div>
       <div id="surface-scale" class="color-scale" hidden>
         <div class="color-scale-bar"></div>
         <div class="color-scale-labels"><span id="surface-scale-min"></span><span id="surface-scale-mid"></span><span id="surface-scale-max"></span></div>
+      </div>
+      <div id="cell-controls" hidden>
+        <div class="position-row">
+          <span class="position-axis-label">Seeds</span>
+          <input type="range" id="field-seeds-slider" min="2" max="64" step="1" value="12" aria-label="Number of seeds" data-tooltip="Number of cells. Adding seeds keeps the earlier ones where they were." />
+          <input type="number" id="field-seeds-number" min="2" max="64" step="1" value="12" aria-label="Number of seeds, typed" />
+        </div>
+        <div class="position-row">
+          <span class="position-axis-label">Soft</span>
+          <input type="range" id="field-softness-slider" min="0" max="1" step="0.01" value="0.06" aria-label="Gradient softness" data-tooltip="How widely neighbouring colours blend. 0 gives each point exactly its nearest seed's colour." />
+          <input type="number" id="field-softness-number" min="0" max="1" step="0.01" value="0.06" aria-label="Gradient softness, typed" />
+        </div>
+        <div class="field">
+          <label for="field-random-seed" data-tooltip="The same number always places the same seeds and weights on a given mesh.">Random seed</label>
+          <input type="number" id="field-random-seed" min="0" max="999999" step="1" value="1" />
+        </div>
+        <div class="field">
+          <label for="field-palette-select">Palette</label>
+          <select id="field-palette-select"></select>
+        </div>
+        <div class="field">
+          <label for="field-plane-a-select" data-tooltip="Seeds rotate about the origin in this N-D plane, independently of the N-D transforms.">Seed rotation 1</label>
+          <select id="field-plane-a-select"></select>
+        </div>
+        <div class="position-row">
+          <span class="position-axis-label">°/s</span>
+          <input type="range" id="field-speed-a-slider" min="-90" max="90" step="1" value="12" aria-label="First seed rotation speed" />
+          <input type="number" id="field-speed-a-number" min="-90" max="90" step="1" value="12" aria-label="First seed rotation speed, typed" />
+        </div>
+        <div class="field">
+          <label for="field-plane-b-select" data-tooltip="A second, independent seed rotation. With two disjoint planes the seeds make a double rotation.">Seed rotation 2</label>
+          <select id="field-plane-b-select"></select>
+        </div>
+        <div class="position-row">
+          <span class="position-axis-label">°/s</span>
+          <input type="range" id="field-speed-b-slider" min="-90" max="90" step="1" value="7" aria-label="Second seed rotation speed" />
+          <input type="number" id="field-speed-b-number" min="-90" max="90" step="1" value="7" aria-label="Second seed rotation speed, typed" />
+        </div>
+        <div id="mobius-controls">
+          <div class="position-row">
+            <span class="position-axis-label">λ min</span>
+            <input type="range" id="field-lambda-min-slider" min="0.1" max="10" step="0.1" value="0.6" aria-label="Smallest multiplicative weight" data-tooltip="Each seed multiplies its squared distance by a weight λ drawn from this range. Larger λ gives a smaller cell." />
+            <input type="number" id="field-lambda-min-number" min="0.1" max="10" step="0.1" value="0.6" aria-label="Smallest multiplicative weight, typed" />
+          </div>
+          <div class="position-row">
+            <span class="position-axis-label">λ max</span>
+            <input type="range" id="field-lambda-max-slider" min="0.1" max="10" step="0.1" value="1.8" aria-label="Largest multiplicative weight" />
+            <input type="number" id="field-lambda-max-number" min="0.1" max="10" step="0.1" value="1.8" aria-label="Largest multiplicative weight, typed" />
+          </div>
+          <div class="position-row">
+            <span class="position-axis-label">μ min</span>
+            <input type="range" id="field-mu-min-slider" min="-2" max="2" step="0.05" value="-0.2" aria-label="Smallest additive weight" data-tooltip="Each seed subtracts a weight μ drawn from this range, in units of radius squared. Larger μ gives a bigger cell." />
+            <input type="number" id="field-mu-min-number" min="-2" max="2" step="0.05" value="-0.2" aria-label="Smallest additive weight, typed" />
+          </div>
+          <div class="position-row">
+            <span class="position-axis-label">μ max</span>
+            <input type="range" id="field-mu-max-slider" min="-2" max="2" step="0.05" value="0.2" aria-label="Largest additive weight" />
+            <input type="number" id="field-mu-max-number" min="-2" max="2" step="0.05" value="0.2" aria-label="Largest additive weight, typed" />
+          </div>
+          <div class="position-row">
+            <span class="position-axis-label">Pulse</span>
+            <input type="range" id="field-amplitude-slider" min="0" max="1" step="0.05" value="0.35" aria-label="Weight oscillation amplitude" data-tooltip="How strongly the weights swing, so cells grow and shrink." />
+            <input type="number" id="field-amplitude-number" min="0" max="1" step="0.05" value="0.35" aria-label="Weight oscillation amplitude, typed" />
+          </div>
+          <div class="position-row">
+            <span class="position-axis-label">Hz</span>
+            <input type="range" id="field-frequency-slider" min="0" max="2" step="0.01" value="0.15" aria-label="Weight oscillation frequency" />
+            <input type="number" id="field-frequency-number" min="0" max="2" step="0.01" value="0.15" aria-label="Weight oscillation frequency, typed" />
+          </div>
+        </div>
+        <div class="position-toolbar">
+          <button id="field-pause-btn" aria-pressed="false" data-tooltip="Holds the seeds and weights where they are. N-D transforms have their own Pause.">&#9208; Pause colours</button>
+          <button id="field-reset-btn" data-tooltip="Returns the seeds and weights to their starting state.">Reset colours</button>
+        </div>
       </div>
 
       <h2 data-tooltip="Transforms the N-D structure itself before projection. Each row explicitly selects Plane rotation or Axis scale, then an available plane or axis. Purely client-side -- only the resulting coordinates are sent when you click Analyze Leakage.">N-D transforms</h2>

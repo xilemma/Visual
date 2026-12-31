@@ -741,8 +741,17 @@ button.primary:hover {
 
 /* Two decimals plus the spinner arrows do not fit the Position panel's width. */
 #surface-opacity-number,
-#surface-lighting-number {
+#surface-lighting-number,
+#cell-controls .position-row input[type="number"] {
   width: 4.5em;
+}
+
+#cell-controls .position-row {
+  margin-bottom: 6px;
+}
+
+#cell-controls .position-toolbar {
+  margin-top: 6px;
 }
 
 /* Stops mirror COLOR_STOPS in js/color-field.js. */

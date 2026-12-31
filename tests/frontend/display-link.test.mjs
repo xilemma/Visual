@@ -706,3 +706,29 @@ test("surface options reach the display, both at attach and afterwards", () => {
   assert.deepEqual(rig.remote.surface, rig.local.surface);
   assert.equal(rig.remote.surface.mode, "surface");
 });
+
+test("the colour field reaches the display, which owns its clock and returns exact phases on pause", async () => {
+  const rig = makeRig();
+  seed(rig.host);
+  rig.host.setScene(POINTS.map((p) => p.slice()), EDGES, null, RECIPE, null, { kind: "surface", triangles: [[0, 1, 2]] });
+  rig.host.setSurfaceOptions({ mode: "surface" });
+  rig.host.setFieldOptions({ mode: "mobius", seeds: 9 });
+  rig.host.setFieldPhases({ angleA: 1, angleB: 2, phase: 3 });
+  rig.host.detach();
+  rig.endpoint.windowId = popupWindowId(rig);
+  rig.endpoint.start();
+  rig.bus.flush();
+  assert.deepEqual(rig.remote.field, rig.local.field);
+  assert.deepEqual(rig.remote.getFieldPhases(), { angleA: 1, angleB: 2, phase: 3 });
+
+  driveDisplay(rig, 1056);
+  assert.ok(rig.remote.getFieldPhases().angleA > 1);
+  const pending = rig.host.setFieldRunning(false);
+  rig.bus.flush();
+  await pending;
+  assert.deepEqual(rig.local.getFieldPhases(), rig.remote.getFieldPhases());
+
+  rig.host.resetFieldAnimation();
+  rig.bus.flush();
+  assert.deepEqual(rig.remote.getFieldPhases(), { angleA: 0, angleB: 0, phase: 0 });
+});

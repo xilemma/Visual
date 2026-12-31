@@ -49,6 +49,7 @@ export class DisplayHost {
     this._transformListener = null;
     this._windowListener = null;
     this._sectionListener = null;
+    this._fieldListener = null;
 
     this.channel.onmessage = (event) => this._onMessage(event.data);
   }
@@ -117,6 +118,45 @@ export class DisplayHost {
 
   get surfaceRadius() {
     return this.local.surfaceRadius;
+  }
+
+  setFieldOptions(options) {
+    this.local.setFieldOptions(options);
+    this._mirror("setFieldOptions", [options]);
+  }
+
+  get field() {
+    return this.local.field;
+  }
+
+  get fieldRunning() {
+    return this.local.fieldRunning;
+  }
+
+  /** Like setAnimating: pausing a detached view resolves once the display's exact phases have arrived. */
+  setFieldRunning(flag) {
+    this.local.setFieldRunning(flag);
+    this._mirror("setFieldRunning", [flag]);
+    return flag || !this.remote ? Promise.resolve(true) : this.syncState();
+  }
+
+  setFieldPhases(phases) {
+    this.local.setFieldPhases(phases);
+    this._mirror("setFieldPhases", [phases]);
+  }
+
+  getFieldPhases() {
+    return this.local.getFieldPhases();
+  }
+
+  resetFieldAnimation() {
+    this.local.resetFieldAnimation();
+    this._mirror("resetFieldAnimation", []);
+  }
+
+  setFieldStateListener(listener) {
+    this._fieldListener = listener;
+    this.local.setFieldStateListener(listener);
   }
 
   setProjectionRecipe(recipe) {
@@ -292,6 +332,12 @@ export class DisplayHost {
         if (message.epoch === this.angleEpoch) {
           this._applyAngles(message.angles);
           this._transformListener?.(this.local.getRotationAngles());
+        }
+        break;
+      case "field":
+        if (message.epoch === this.angleEpoch) {
+          this.local.setFieldPhases(message.phases);
+          this._fieldListener?.(this.local.getFieldPhases());
         }
         break;
       case "window":
@@ -540,7 +586,10 @@ export class DisplayHost {
   }
 
   _adoptState(message) {
-    if (message.epoch === this.angleEpoch) this._applyAngles(message.angles);
+    if (message.epoch === this.angleEpoch) {
+      this._applyAngles(message.angles);
+      if (message.fieldPhases) this.local.setFieldPhases(message.fieldPhases);
+    }
     if (message.view) this._adoptView(message.view);
   }
 

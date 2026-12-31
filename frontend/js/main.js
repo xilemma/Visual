@@ -13,6 +13,7 @@ import {
   uniquePresetName,
   validateConfiguration,
 } from "./presets.js";
+import { DEFAULT_FIELD, FIELD_LIMITS, PALETTES, fitPlane } from "./color-field.js";
 import { defaultColorAxis } from "./surface.js";
 
 initTooltips();
@@ -56,6 +57,17 @@ const els = {
   surfaceScaleMin: document.getElementById("surface-scale-min"),
   surfaceScaleMid: document.getElementById("surface-scale-mid"),
   surfaceScaleMax: document.getElementById("surface-scale-max"),
+  surfaceColorAxisField: document.getElementById("surface-color-axis-field"),
+
+  fieldMode: document.getElementById("field-mode-select"),
+  cellControls: document.getElementById("cell-controls"),
+  mobiusControls: document.getElementById("mobius-controls"),
+  fieldRandomSeed: document.getElementById("field-random-seed"),
+  fieldPalette: document.getElementById("field-palette-select"),
+  fieldPlaneA: document.getElementById("field-plane-a-select"),
+  fieldPlaneB: document.getElementById("field-plane-b-select"),
+  fieldPauseBtn: document.getElementById("field-pause-btn"),
+  fieldResetBtn: document.getElementById("field-reset-btn"),
 
   sliceEnabled: document.getElementById("slice-enabled-checkbox"),
   sliceFill: document.getElementById("slice-fill-checkbox"),
@@ -293,17 +305,111 @@ function writeSurfaceControls(surface) {
   surfaceSliders.lighting.set(surface.lighting);
 }
 
+function fieldSlider(id, name, format) {
+  const [min, max] = FIELD_LIMITS[name];
+  return bindSliderPair(document.getElementById(`field-${id}-slider`), document.getElementById(`field-${id}-number`), {
+    min, max, reset: DEFAULT_FIELD[name], format, onChange: () => applySurfaceState(),
+  });
+}
+
+const whole = (v) => String(Math.round(v));
+const twoPlaces = (v) => v.toFixed(2);
+const fieldSliders = {
+  seeds: fieldSlider("seeds", "seeds", whole),
+  softness: fieldSlider("softness", "softness", twoPlaces),
+  lambdaMin: fieldSlider("lambda-min", "lambdaMin", twoPlaces),
+  lambdaMax: fieldSlider("lambda-max", "lambdaMax", twoPlaces),
+  muMin: fieldSlider("mu-min", "muMin", twoPlaces),
+  muMax: fieldSlider("mu-max", "muMax", twoPlaces),
+  speedA: fieldSlider("speed-a", "speedA", whole),
+  speedB: fieldSlider("speed-b", "speedB", whole),
+  amplitude: fieldSlider("amplitude", "amplitude", twoPlaces),
+  frequency: fieldSlider("frequency", "frequency", twoPlaces),
+};
+
+// The chosen seed planes outlive a dimension that lacks them, so they return when it comes back.
+const seedPlanes = { planeA: DEFAULT_FIELD.planeA, planeB: DEFAULT_FIELD.planeB };
+const seedPlaneSelects = { planeA: els.fieldPlaneA, planeB: els.fieldPlaneB };
+
+function addOption(select, value, text) {
+  const option = document.createElement("option");
+  option.value = value;
+  option.textContent = text;
+  select.appendChild(option);
+}
+
+function fillSeedPlanes() {
+  const label = (axis) => AXIS_NAMES[axis] ?? String(axis + 1);
+  for (const [key, select] of Object.entries(seedPlaneSelects)) {
+    select.innerHTML = "";
+    addOption(select, "off", "Off");
+    for (let i = 0; i < currentDimension; i++) {
+      for (let j = i + 1; j < currentDimension; j++) addOption(select, `${i},${j}`, `${label(i)}–${label(j)}`);
+    }
+    select.value = fitPlane(seedPlanes[key], currentDimension)?.join(",") ?? "off";
+  }
+}
+
+function readFieldControls() {
+  const [low, high] = FIELD_LIMITS.randomSeed;
+  const typed = els.fieldRandomSeed.value === "" ? NaN : Number(els.fieldRandomSeed.value);
+  const values = Object.fromEntries(Object.entries(fieldSliders).map(([name, slider]) => [name, slider.get()]));
+  return {
+    ...values,
+    seeds: Math.round(values.seeds),
+    mode: els.fieldMode.value,
+    randomSeed: Number.isInteger(typed) && typed >= low && typed <= high ? typed : DEFAULT_FIELD.randomSeed,
+    palette: els.fieldPalette.value,
+    planeA: fitPlane(seedPlanes.planeA, currentDimension),
+    planeB: fitPlane(seedPlanes.planeB, currentDimension),
+  };
+}
+
+function writeFieldControls(field) {
+  els.fieldMode.value = field.mode;
+  els.fieldRandomSeed.value = String(field.randomSeed);
+  els.fieldPalette.value = field.palette;
+  for (const [name, slider] of Object.entries(fieldSliders)) slider.set(field[name]);
+  seedPlanes.planeA = field.planeA;
+  seedPlanes.planeB = field.planeB;
+  fillSeedPlanes();
+}
+
+function renderFieldPause() {
+  const paused = !viewer.fieldRunning;
+  els.fieldPauseBtn.textContent = paused ? "▶ Resume colours" : "⏸ Pause colours";
+  els.fieldPauseBtn.setAttribute("aria-pressed", String(paused));
+}
+
+/** The colour animation has its own clock, separate from the N-D transforms' Pause. */
+function setFieldPaused(paused) {
+  const settled = viewer.setFieldRunning(!paused);
+  renderFieldPause();
+  Promise.resolve(settled).then(scheduleSessionSave, () => {});
+}
+
+for (const [key, palette] of Object.entries(PALETTES)) addOption(els.fieldPalette, key, palette.label);
+writeFieldControls(viewer.field);
+renderFieldPause();
+viewer.setFieldStateListener(() => scheduleSessionSave());
+
 /** Pushes the surface controls to the Viewer. Without triangles the chosen mode is kept but cannot be changed. */
 function applySurfaceState() {
   const available = viewer.surfaceAvailable;
   const options = readSurfaceControls();
+  const field = readFieldControls();
   const drawn = available && options.mode !== "wireframe";
+  const cells = drawn && field.mode !== "gradient";
   els.surfaceUnavailable.hidden = available;
   els.surfaceMode.disabled = !available;
   for (const control of [
     els.surfaceOpacitySlider, els.surfaceOpacityNumber, els.surfaceLightingSlider, els.surfaceLightingNumber, els.surfaceColorAxis,
+    els.fieldMode,
   ]) control.disabled = !drawn;
-  els.surfaceScale.hidden = !drawn;
+  els.surfaceColorAxisField.hidden = cells;
+  els.surfaceScale.hidden = !drawn || cells;
+  els.cellControls.hidden = !cells;
+  els.mobiusControls.hidden = field.mode !== "mobius";
   if (drawn) {
     const radius = viewer.surfaceRadius.toFixed(2);
     els.surfaceScaleMin.textContent = `\u2212${radius}`;
@@ -311,6 +417,7 @@ function applySurfaceState() {
     els.surfaceScaleMax.textContent = `+${radius}`;
   }
   viewer.setSurfaceOptions(options);
+  viewer.setFieldOptions(field);
 }
 
 // Slider + number pairs for the slice stack; their values are read back by readSliceControls().
@@ -622,6 +729,7 @@ function captureConfiguration() {
     window: { enabled: windowEnabled, radius: windowRadius },
     slice: readSliceControls(),
     surface: readSurfaceControls(),
+    field: { ...readFieldControls(), phases: viewer.getFieldPhases() },
     view: viewer.getView(),
     paused: rotationsPaused,
   };
@@ -917,7 +1025,11 @@ async function applyConfiguration(rawConfiguration, requestId = ++sceneRequestId
     writeSliceControls(configuration.slice);
     applySliceState();
     writeSurfaceControls(configuration.surface);
+    writeFieldControls(configuration.field);
+    // A saved colour animation loads paused, like the transforms; the gradient has nothing to pause.
+    setFieldPaused(configuration.field.mode !== "gradient");
     applySurfaceState();
+    viewer.setFieldPhases(configuration.field.phases);
     viewer.setView(configuration.view);
     els.metricsReadout.innerHTML = "";
   } finally {
@@ -982,6 +1094,7 @@ async function handleGenerate() {
     // A surface replacing a points-and-edges object is shown as one; between surfaces the chosen mode stays.
     if (!hadSurface && viewer.surfaceAvailable) els.surfaceMode.value = "hybrid";
     fillColorAxes(readSurfaceControls().colorAxis);
+    fillSeedPlanes();
     applySurfaceState();
     // Unrotated, a surface's two sheets along W can coincide in 3-D and z-fight, so it starts slightly turned into W.
     if (viewer.surfaceAvailable && currentDimension > 3) rotationPanel.poseInto(3, 20, { add: !hadSurface });
@@ -1099,6 +1212,19 @@ async function init() {
   els.sliceGhost.addEventListener("input", applySliceState);
   els.surfaceMode.addEventListener("change", applySurfaceState);
   els.surfaceColorAxis.addEventListener("change", applySurfaceState);
+  for (const control of [els.fieldMode, els.fieldPalette]) control.addEventListener("change", applySurfaceState);
+  els.fieldRandomSeed.addEventListener("input", applySurfaceState);
+  for (const [key, select] of Object.entries(seedPlaneSelects)) {
+    select.addEventListener("change", () => {
+      seedPlanes[key] = select.value === "off" ? null : select.value.split(",").map(Number);
+      applySurfaceState();
+    });
+  }
+  els.fieldPauseBtn.addEventListener("click", () => setFieldPaused(viewer.fieldRunning));
+  els.fieldResetBtn.addEventListener("click", () => {
+    viewer.resetFieldAnimation();
+    scheduleSessionSave();
+  });
   els.analyzeBtn.addEventListener("click", handleAnalyze);
 
   els.presetSelect.addEventListener("change", () => {

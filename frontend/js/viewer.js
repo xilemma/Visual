@@ -250,7 +250,7 @@ export class Viewer extends SceneCore {
       this._updateGeometry(frame.projected, frame.edges, frame.indices);
       this._updateSections(frame.sections);
       if (this.surfaceMode !== "wireframe") {
-        this.surfaceLayer.update(frame, this.projectionRecipe, { ...this.surface, radius: this.surfaceRadius });
+        this.surfaceLayer.update(frame, this.projectionRecipe, { ...this.surface, radius: this.surfaceRadius, field: this.colorField() });
       }
     }
     this.controls.update();

@@ -670,7 +670,10 @@ export function bindSliderPair(slider, number, { min, max, reset, format = Strin
       onChange(value);
     }
   });
-  number.addEventListener("blur", () => commit(parseFloat(number.value) || reset));
+  number.addEventListener("blur", () => {
+    const typed = parseFloat(number.value);
+    commit(Number.isNaN(typed) ? reset : typed); // a typed 0 is a value, not an empty box
+  });
   return {
     get: () => value,
     set(next) {

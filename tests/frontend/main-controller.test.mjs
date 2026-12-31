@@ -7,6 +7,7 @@ import { DisplayHost } from "../../frontend/js/display-host.js";
 import * as displayProtocol from "../../frontend/js/display-protocol.js";
 import * as presetModule from "../../frontend/js/presets.js";
 import * as surfaceModule from "../../frontend/js/surface.js";
+import * as colorFieldModule from "../../frontend/js/color-field.js";
 import { TestViewer } from "./helpers.mjs";
 
 const MAIN_SOURCE = await readFile(new URL("../../frontend/js/main.js", import.meta.url), "utf8");
@@ -208,6 +209,7 @@ async function controller({ presets = [], activeId = null, initialGenerate = nul
     "./tooltip.js": { initTooltips() {} }, "./layout.js": { initLayout() {} },
     "./presets.js": { ...presetModule, PresetStore },
     "./surface.js": surfaceModule,
+    "./color-field.js": colorFieldModule,
   };
   const context = vm.createContext({ window, document, URL, console, setTimeout: setTimer, clearTimeout: (id) => timers.delete(id), __dependencies: dependencies });
   // Only replace imports with injected adapters. Every controller function, its startup, and event wiring execute unchanged.
@@ -684,4 +686,45 @@ test("generating a surface poses it into W, adding the rotation only when the su
   await generate(rig, meshed(2));
   await generate(rig, meshed(3, 3));
   assert.deepEqual(poses, [{ axis: 3, angleDeg: 20, add: true }, { axis: 3, angleDeg: 20, add: false }]);
+});
+
+test("cell controls appear only for a drawn surface in a cell mode, with planes that fit the dimension", async () => {
+  const rig = await controller();
+  const mode = rig.byId("field-mode-select");
+  await generate(rig, meshed(1));
+  assert.equal(rig.byId("cell-controls").hidden, true);
+
+  mode.value = "voronoi";
+  await mode.dispatch("change");
+  assert.equal(rig.viewer.local.field.mode, "voronoi");
+  assert.equal(rig.byId("cell-controls").hidden, false);
+  assert.equal(rig.byId("mobius-controls").hidden, true);
+  assert.equal(rig.byId("surface-color-axis-field").hidden, true);
+  assert.equal(rig.byId("field-plane-a-select").options.length, 7);
+
+  await generate(rig, meshed(1, 3));
+  assert.deepEqual(rig.viewer.local.field.planeA, [0, 2]);
+  assert.equal(rig.viewer.local.field.planeB, null);
+  await generate(rig, meshed(1, 4));
+  assert.deepEqual(rig.viewer.local.field.planeB, [1, 3], "the plane returns with the dimension");
+});
+
+test("loading a preset restores its colour field and phases paused, and Resume and Reset drive them", async () => {
+  const cells = preset("c", "Cells", 2);
+  cells.configuration.field = {
+    ...colorFieldModule.DEFAULT_FIELD, mode: "mobius", seeds: 30, palette: "pastel", softness: 0,
+    phases: { angleA: 1, angleB: -1, phase: 0.5 },
+  };
+  const rig = await controller({ presets: [cells] });
+  const pause = rig.byId("field-pause-btn");
+
+  await rig.handlers.loadPresetById("c");
+  assert.deepEqual(clone(rig.handlers.captureConfiguration()).field, cells.configuration.field);
+  assert.equal(rig.viewer.fieldRunning, false);
+  assert.equal(pause.attributes.get("aria-pressed"), "true");
+
+  await pause.dispatch("click");
+  assert.equal(rig.viewer.fieldRunning, true);
+  await rig.byId("field-reset-btn").dispatch("click");
+  assert.deepEqual(rig.viewer.getFieldPhases(), { angleA: 0, angleB: 0, phase: 0 });
 });

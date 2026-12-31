@@ -47,6 +47,11 @@ const saved = () => ({
     count: 5, spacing: 0.4, layout: "spread", gap: 2.5, depthColor: true,
   },
   surface: { mode: "hybrid", opacity: 0.6, lighting: 0.5, colorAxis: 4 },
+  field: {
+    mode: "mobius", seeds: 20, randomSeed: 7, softness: 0, lambdaMin: 0.5, lambdaMax: 2, muMin: -0.4, muMax: 0,
+    palette: "jewel", planeA: [0, 4], speedA: -30, planeB: null, speedB: 0, amplitude: 0.5, frequency: 0.25,
+    phases: { angleA: 1.25, angleB: -0.5, phase: 2 },
+  },
   view: { position: [2.6, 2, 3.4], target: [0, 0, 0] },
   paused: true,
 });
@@ -195,4 +200,21 @@ test("surface settings are range checked", () => {
     Object.assign(raw.surface, change);
     assert.throws(() => validate(raw), JSON.stringify(change));
   }
+});
+
+test("configurations saved before colour fields existed load as the coordinate gradient", () => {
+  const legacy = saved();
+  delete legacy.field;
+  const { field } = validate(legacy);
+  assert.equal(field.mode, "gradient");
+  assert.deepEqual(field.phases, { angleA: 0, angleB: 0, phase: 0 });
+});
+
+test("invalid colour-field settings are rejected, and a seed plane outside the dimension is switched off", () => {
+  const withField = (changes) => ({ ...saved(), field: { ...saved().field, ...changes } });
+  for (const changes of [
+    { mode: "plasma" }, { palette: "toString" }, { seeds: 1 }, { seeds: 2.5 }, { softness: -0.1 },
+    { lambdaMin: 0 }, { muMax: NaN }, { planeA: [1, 1] }, { phases: { angleA: Infinity, angleB: 0, phase: 0 } },
+  ]) assert.throws(() => validate(withField(changes)), /Preset/, JSON.stringify(changes));
+  assert.equal(validate(withField({ planeA: [0, 9] })).field.planeA, null);
 });
