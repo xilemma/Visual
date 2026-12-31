@@ -1,39 +1,21 @@
 // Rendering-library-free surface preparation: which triangles are safe to draw and what colour each vertex gets.
 // Works on any indexed triangle mesh in any dimension; topology comes from the structure generators.
 
+import { gradientSampler } from "./color-field.js";
 import { projectionSide } from "./mathnd.js";
+
+export { defaultColorAxis } from "./color-field.js";
 
 export const SURFACE_MODES = ["wireframe", "surface", "hybrid"];
 
 // colorAxis null means "automatic", see defaultColorAxis.
 export const DEFAULT_SURFACE = Object.freeze({ mode: "wireframe", opacity: 1, lighting: 0.8, colorAxis: null });
 
-// Diverging scale for a signed coordinate: negative, zero, positive (sRGB).
-export const COLOR_STOPS = ["#3987e5", "#a3a29c", "#e66767"];
-
 // Triangles with a longer projected edge than this many structure radii are near-singular sheets.
 const MAX_EDGE_RADII = 4;
 const DEGENERATE_SINE_SQUARED = 1e-12;
 const SHADE_DEPTH = 0.85;
 const LIGHT = [0.4, 0.8, 0.5].map((v) => v / Math.hypot(0.4, 0.8, 0.5));
-const LUT_STEPS = 512;
-
-const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-
-// Linear-light RGB, which is what vertex colour buffers are expected to hold.
-const COLOR_LUT = (() => {
-  const stops = COLOR_STOPS.map((hex) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16) / 255));
-  const lut = new Float32Array((LUT_STEPS + 1) * 3);
-  for (let i = 0; i <= LUT_STEPS; i++) {
-    const x = (i / LUT_STEPS) * (stops.length - 1);
-    const k = Math.min(stops.length - 2, Math.floor(x));
-    for (let c = 0; c < 3; c++) lut[3 * i + c] = toLinear(stops[k][c] + (stops[k + 1][c] - stops[k][c]) * (x - k));
-  }
-  return lut;
-})();
-
-/** The fourth axis (W) when there is one, otherwise the last axis. */
-export const defaultColorAxis = (dimension) => Math.max(0, Math.min(3, dimension - 1));
 
 /** Largest distance of any point from the origin; fixes the colour scale independently of rotation. */
 export function circumradius(points) {
@@ -75,9 +57,10 @@ export class SurfaceBuffers {
 
   /**
    * `frame` is computeFrame's output: transformed N-D `points`, their `projected` positions and original `indices`.
-   * `lighting` runs from 0 (flat colour, exactly the scale) to 1 (fully shaded).
+   * `field` is a colour sampler (see color-field.js); without one the coordinate gradient along `colorAxis` is used.
+   * `lighting` runs from 0 (flat colour, exactly the field's) to 1 (fully shaded).
    */
-  update(frame, recipe, { colorAxis = null, radius = 1, lighting = DEFAULT_SURFACE.lighting } = {}) {
+  update(frame, recipe, { field = null, colorAxis = null, radius = 1, lighting = DEFAULT_SURFACE.lighting } = {}) {
     const { points, projected, indices } = frame;
     const slot = this._slot;
     slot.fill(-1);
@@ -89,7 +72,7 @@ export class SurfaceBuffers {
       this.positions.set(projected[k], 3 * v);
     }
     this._buildTriangles(projected, recipe.kind === "matrix" ? Infinity : (MAX_EDGE_RADII * radius) ** 2);
-    if (indices.length) this._paint(points, indices, colorAxis, radius, lighting);
+    if (indices.length) this._paint(points, indices, field ?? gradientSampler(points[0].length, colorAxis, radius), lighting);
   }
 
   _buildTriangles(projected, maxEdgeSquared) {
@@ -134,9 +117,8 @@ export class SurfaceBuffers {
 
   // Brightness is computed per vertex from |normal . light|, so both sides light identically and no interpolated
   // normal ever has to pass between two opposite directions.
-  _paint(points, indices, colorAxis, radius, lighting) {
-    const dimension = points[0].length;
-    const axis = colorAxis != null && colorAxis < dimension ? colorAxis : defaultColorAxis(dimension);
+  // The field sees the transformed N-D point, never its projection.
+  _paint(points, indices, field, lighting) {
     const normals = this._normals;
     const strength = SHADE_DEPTH * Math.min(1, Math.max(0, lighting));
     for (let k = 0; k < indices.length; k++) {
@@ -148,9 +130,8 @@ export class SurfaceBuffers {
         ? Math.abs(normals[o] * LIGHT[0] + normals[o + 1] * LIGHT[1] + normals[o + 2] * LIGHT[2]) / length
         : 0;
       const shade = 1 - strength * (1 - facing);
-      const t = Math.min(1, Math.max(-1, points[k][axis] / radius));
-      const entry = 3 * Math.round(((t + 1) / 2) * LUT_STEPS);
-      for (let c = 0; c < 3; c++) this.colors[o + c] = COLOR_LUT[entry + c] * shade;
+      field.sample(points[k], this.colors, o);
+      for (let c = 0; c < 3; c++) this.colors[o + c] *= shade;
     }
   }
 }

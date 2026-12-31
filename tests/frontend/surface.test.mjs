@@ -189,3 +189,22 @@ test("only structures with triangles leave wireframe mode", () => {
   assert.equal(viewer.surfaceMode, "wireframe");
   assert.equal(viewer.surface.mode, "hybrid", "the choice is kept for the next surface");
 });
+
+test("a custom field sees the transformed N-D points and is shaded afterwards", () => {
+  const points = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]];
+  const mesh = { kind: "surface", triangles: [[0, 1, 2]] };
+  const rotations = [{ plane: [0, 3], angle: Math.PI / 2 }];
+  const seen = [];
+  const field = {
+    sample(point, out, offset) {
+      seen.push(point.slice());
+      out.set([0.8, 0.4, 0.2], offset);
+    },
+  };
+  const unlit = render(points, mesh, { rotations, recipe: PERSPECTIVE }, { field, lighting: 0 });
+  assert.equal(seen[0].length, 4);
+  assert.ok(Math.abs(seen[0][3] - 1) < 1e-12);
+  assert.ok(color(unlit, 0).every((c, i) => Math.abs(c - [0.8, 0.4, 0.2][i]) < 1e-6));
+  const lit = render(points, mesh, { rotations, recipe: PERSPECTIVE }, { field });
+  assert.ok(color(lit, 0).every((c, i) => c < color(unlit, 0)[i]));
+});

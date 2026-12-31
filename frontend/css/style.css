@@ -745,7 +745,7 @@ button.primary:hover {
   width: 4.5em;
 }
 
-/* Stops mirror COLOR_STOPS in js/surface.js. */
+/* Stops mirror COLOR_STOPS in js/color-field.js. */
 .color-scale-bar {
   height: 8px;
   border-radius: 4px;
