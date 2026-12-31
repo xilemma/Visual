@@ -199,6 +199,20 @@ export class RotationPanel {
     this._emit();
   }
 
+  /** Turns a rotation of a visible axis into the hidden `axis` to `angleDeg`; `add` creates the row if there is none. */
+  poseInto(axis, angleDeg, { add = false } = {}) {
+    let row = this.rows.find((r) => r.type === "rotation" && Math.min(...r.plane) < 3 && Math.max(...r.plane) === axis);
+    if (!row) {
+      if (!add || this.rows.length >= this._maxRows()) return;
+      row = { id: this._nextId++, type: "rotation", plane: [0, axis], speed: 3 * DEG_TO_RAD, angleDeg: 0 };
+      this.rows.push(row);
+    }
+    row.angleDeg = angleDeg;
+    this._render();
+    this._emit();
+    if (this.onAngleSet) this.onAngleSet(row.id, angleDeg * DEG_TO_RAD);
+  }
+
   getRotations() {
     return this.rows.map((r) => ({ id: r.id, type: r.type, plane: r.plane, speed: r.speed }));
   }

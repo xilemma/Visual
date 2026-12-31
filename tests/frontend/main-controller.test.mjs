@@ -122,8 +122,11 @@ function writeForm(inputs, values) {
   }
 }
 
+const poses = [];
+
 class RotationPanel {
   constructor(_container, onChange, onAngle) { this.rows = []; this.onChange = onChange; this.onAngle = onAngle; }
+  poseInto(axis, angleDeg, { add }) { poses.push({ axis, angleDeg, add }); }
   setDimension() { this.setState([]); }
   addRow() { this.setState([{ type: "rotation", plane: [0, 1], speed: 0, angleDeg: 0 }]); }
   setState(rows) {
@@ -671,4 +674,14 @@ test("loading a preset restores its surface settings, and old presets restore wi
   rig.runTimers();
   const option = [...rig.byId("preset-select").options].find((candidate) => candidate.value === "old");
   assert.equal(option.textContent, "Old", "a setting the preset predates does not mark it modified");
+});
+
+test("generating a surface poses it into W, adding the rotation only when the surface is new", async () => {
+  const rig = await controller();
+  poses.length = 0;
+  await generate(rig, generated(1, 4));
+  await generate(rig, meshed(1));
+  await generate(rig, meshed(2));
+  await generate(rig, meshed(3, 3));
+  assert.deepEqual(poses, [{ axis: 3, angleDeg: 20, add: true }, { axis: 3, angleDeg: 20, add: false }]);
 });

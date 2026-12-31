@@ -498,10 +498,13 @@ Perspective or Stereographic divide, when (under those two methods) a projected
 edge exceeds `4r`, or when it has collapsed to zero area. The edges remain
 visible in Wireframe and Hybrid modes.
 
-Under Orthogonal projection on axes 1–3 the Clifford torus looks like a doubled
-cylinder, with its `+W` and `-W` sheets overlapping. That is the correct shadow
-of the untransformed shape; rotate it in a plane containing W, or use
-Perspective, to separate the sheets.
+Under Orthogonal projection on axes 1–3 the unrotated Clifford torus looks like
+a doubled cylinder whose `+W` and `-W` sheets coincide and flicker into each
+other. So each Generate of a surface in 4-D or higher starts the rotation of a
+visible axis into W at 20°. When the surface replaces an object without one and
+there is no such rotation, an axes 1–4 row is added at 3°/s; a row you delete is
+not added again by regenerating. **Reset transforms** returns to the unrotated,
+overlapping pose.
 
 While an exact cross-section is shown, the surface dims with the rest of the
 object according to the shadow (ghost) setting.

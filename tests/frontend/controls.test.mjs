@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { bindSliderPair } from "../../frontend/js/controls.js";
+import { bindSliderPair, RotationPanel } from "../../frontend/js/controls.js";
 
 function fakeInput(value) {
   const listeners = new Map();
@@ -70,4 +70,20 @@ test("double-clicking the slider resets, and set() updates both controls without
   assert.deepEqual(changes, [3]);
   binding.set(-5);
   assert.equal(binding.get(), 1, "programmatic values are clamped too");
+});
+
+test("posing into a hidden axis adds one rotation and later turns that same row", () => {
+  const angles = [];
+  const panel = new RotationPanel(null, null, (id, radians) => angles.push([id, radians]));
+  panel._render = () => {}; // no DOM here
+  panel.addRow();
+
+  panel.poseInto(3, 20);
+  assert.equal(panel.rows.length, 1, "a removed row is not brought back");
+
+  panel.poseInto(3, 20, { add: true });
+  panel.poseInto(3, 20, { add: true });
+  assert.deepEqual(panel.rows.map((row) => row.plane), [[0, 1], [0, 3]]);
+  assert.equal(panel.rows[1].angleDeg, 20);
+  assert.deepEqual(angles.at(-1), [panel.rows[1].id, (20 * Math.PI) / 180]);
 });

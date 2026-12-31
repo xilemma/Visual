@@ -983,6 +983,8 @@ async function handleGenerate() {
     if (!hadSurface && viewer.surfaceAvailable) els.surfaceMode.value = "hybrid";
     fillColorAxes(readSurfaceControls().colorAxis);
     applySurfaceState();
+    // Unrotated, a surface's two sheets along W can coincide in 3-D and z-fight, so it starts slightly turned into W.
+    if (viewer.surfaceAvailable && currentDimension > 3) rotationPanel.poseInto(3, 20, { add: !hadSurface });
     els.projectionSelect.value = method;
     rebuildProjectionForm();
     updateAxisLegend(method, projectionParams, currentDimension);

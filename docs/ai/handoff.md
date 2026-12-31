@@ -67,12 +67,12 @@ Mean CPU milliseconds per frame, Hybrid mode, continuous X-W rotation, Perspecti
 About 1.6 ms of a 6.9 ms frame at 80x80, so no optimisation was made. GPU time and slower hardware were not measured.
 
 ## Known issues
-- The first view after Generate (Orthogonal axes 1-3, rotation in axes 1-2) is speckled red and blue: the +W and -W
-  sheets coincide exactly in 3-D (z-fighting). Correct geometry; Perspective or a rotation involving W separates them.
-  Changing the defaults for surfaces is an open question for the user.
+- Unrotated, the torus is speckled under Orthogonal axes 1-3 (+W and -W sheets z-fight). The user chose to start new
+  surfaces turned into W: `RotationPanel.poseInto`, called from `handleGenerate`. Uncommitted, 152 frontend tests
+  pass, not yet checked in a browser. Reset transforms still returns to the speckled pose.
 - Transparency below 1 has blending-order artefacts (accepted).
 - Older: Position controls may be confusing; browser verification of angle controls is pending.
 
 ## Exact next step
-Phase 1 is finished; nothing is pushed. Next: the user reviews the branch and decides about the first-view speckle.
-Surface topology for further objects is out of scope until then.
+The user checks the first frame after Generate (and after a second Generate) for speckle, then the starting-pose
+change is committed. Nothing is pushed. Surface topology for further objects is out of scope.
